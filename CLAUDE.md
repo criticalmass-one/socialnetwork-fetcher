@@ -111,7 +111,9 @@ Everything on that path goes through `src/Http/`:
   `http://127.0.0.1/` would otherwise walk straight past the check), pins the
   validated IP via HttpClient's `resolve` option, spells out
   `verify_peer`/`verify_host`, and caps the response body.
-  Used by `SourceFetcher`, `Homepage\EntryConverter` and `PhotoDownloader`.
+  Used by `SourceFetcher`, `Homepage\EntryConverter`, `PhotoDownloader` (also for
+  the ScrapeCreators CDN photo URLs) and `MastodonFeedFetcher` (instance host from
+  the profile identifier).
 - **yt-dlp** (`VideoDownloader`, `YtDlpPhotoDownloader`) — the permalink is
   checked with `assertFetchableUrl()` and passed after a `--` separator, so it
   can never be read as an option (`--exec …` would be remote code execution).
