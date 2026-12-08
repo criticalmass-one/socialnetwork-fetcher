@@ -2,6 +2,13 @@ security:
     password_hashers:
         Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
 
+    # Group management is open to admins and client-token users. Symfony 8.2
+    # deprecates access_control rules with several roles, so both roles inherit
+    # a shared one instead.
+    role_hierarchy:
+        ROLE_ADMIN: [ROLE_GROUP_MANAGER]
+        ROLE_API_CLIENT: [ROLE_GROUP_MANAGER]
+
     providers:
         client_token_provider:
             id: App\Security\ClientTokenUserProvider
@@ -34,6 +41,12 @@ security:
                 check_path: app_login
                 default_target_path: app_dashboard
                 enable_csrf: true
+            # "Angemeldet bleiben": signature-based (no DB table), only issued when
+            # the login form sends the _remember_me checkbox.
+            remember_me:
+                secret: '%kernel.secret%'
+                lifetime: 2592000 # 30 days
+                path: /
             custom_authenticators:
                 - App\Security\WebTokenAuthenticator
             logout:
@@ -47,6 +60,9 @@ security:
         - { path: ^/login, roles: PUBLIC_ACCESS }
         # Public per-group feed pages are reachable without authentication.
         - { path: ^/p/, roles: PUBLIC_ACCESS }
+        # Browser media-upload endpoint: authenticated by its own bearer token in
+        # the controller, so it is opened here (the admin catch-all would 302 it).
+        - { path: ^/media-upload, roles: PUBLIC_ACCESS }
         # Group management is available to both admins and client-token users.
-        - { path: ^/groups, roles: [ROLE_ADMIN, ROLE_API_CLIENT] }
+        - { path: ^/groups, roles: ROLE_GROUP_MANAGER }
         - { path: ^/, roles: ROLE_ADMIN }

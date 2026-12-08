@@ -15,6 +15,29 @@ class ProfileRepository extends ServiceEntityRepository
         parent::__construct($registry, Profile::class);
     }
 
+    /**
+     * Find a live profile whose identifier URL ends with the given account name
+     * (last path segment), e.g. "patrickpietruck" ->
+     * https://www.instagram.com/patrickpietruck/. Used to attach browser-uploaded
+     * media to the right profile when no item exists yet.
+     */
+    public function findOneByAccountName(string $account): ?Profile
+    {
+        $account = trim($account, "/ \t\n\r\0\x0B");
+        if ($account === '') {
+            return null;
+        }
+
+        return $this->createQueryBuilder('p')
+            ->andWhere('p.deleted = false')
+            ->andWhere('p.identifier LIKE :withSlash OR p.identifier LIKE :noSlash')
+            ->setParameter('withSlash', '%/' . $account . '/')
+            ->setParameter('noSlash', '%/' . $account)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
     public function findOneByNetworkAndIdentifier(Network $network, string $identifier): ?Profile
     {
         return $this->findOneBy(['network' => $network, 'identifier' => $identifier]);
@@ -49,20 +72,48 @@ class ProfileRepository extends ServiceEntityRepository
      * @param list<int> $networkIds
      * @return list<Profile>
      */
-    public function findPaginated(int $page, int $limit, array $networkIds = [], string $search = '', string $status = ''): array
+    public const SORTS = ['identifier', 'fetch_desc', 'fetch_asc', 'created_desc', 'created_asc'];
+
+    public function findPaginated(int $page, int $limit, array $networkIds = [], string $search = '', string $status = '', string $sort = 'identifier'): array
     {
         $qb = $this->createQueryBuilder('p')
             ->leftJoin('p.network', 'n')
-            ->addSelect('n')
-            ->orderBy('p.identifier', 'ASC');
+            ->addSelect('n');
 
         $this->applyFilters($qb, $networkIds, $search, $status);
+        $this->applySort($qb, $sort);
 
         return $qb
             ->setFirstResult(($page - 1) * $limit)
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
+    }
+
+    private function applySort(\Doctrine\ORM\QueryBuilder $qb, string $sort): void
+    {
+        // For date sorts, keep rows without a value at the bottom on both MySQL
+        // and PostgreSQL (their default NULL ordering differs) via a HIDDEN flag.
+        switch ($sort) {
+            case 'fetch_desc':
+                $qb->addSelect('CASE WHEN p.lastFetchSuccessDateTime IS NULL THEN 1 ELSE 0 END AS HIDDEN nullsLast')
+                    ->orderBy('nullsLast', 'ASC')
+                    ->addOrderBy('p.lastFetchSuccessDateTime', 'DESC');
+                break;
+            case 'fetch_asc':
+                $qb->addSelect('CASE WHEN p.lastFetchSuccessDateTime IS NULL THEN 1 ELSE 0 END AS HIDDEN nullsLast')
+                    ->orderBy('nullsLast', 'ASC')
+                    ->addOrderBy('p.lastFetchSuccessDateTime', 'ASC');
+                break;
+            case 'created_desc':
+                $qb->orderBy('p.createdAt', 'DESC');
+                break;
+            case 'created_asc':
+                $qb->orderBy('p.createdAt', 'ASC');
+                break;
+            default:
+                $qb->orderBy('p.identifier', 'ASC');
+        }
     }
 
     /**

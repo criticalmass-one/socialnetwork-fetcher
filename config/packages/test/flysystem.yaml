@@ -1,0 +1,5 @@
+flysystem:
+    storages:
+        default.storage:
+            local:
+                directory: '%kernel.cache_dir%/test-media'

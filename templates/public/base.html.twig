@@ -44,6 +44,22 @@
         header.page-head .desc { color: var(--fg-muted); font-size: 13px; margin: 0 0 4px; white-space: pre-wrap; }
         header.page-head .sub { color: var(--fg-muted); font-size: 13px; display: flex; gap: 12px; flex-wrap: wrap; }
         header.page-head .sub .dot { color: var(--accent); }
+        .group-profiles { margin-top: 12px; font-size: 13px; }
+        .group-profiles > summary { cursor: pointer; color: var(--fg-muted); font-weight: 600; list-style: none; }
+        .group-profiles > summary::-webkit-details-marker { display: none; }
+        .group-profiles > summary::before { content: '▸'; display: inline-block; margin-right: 6px; transition: transform .15s; }
+        .group-profiles[open] > summary::before { transform: rotate(90deg); }
+        .group-profiles ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+        .group-profiles li a, .group-profiles li .nolink { display: flex; align-items: center; gap: 7px; padding: 3px 0; color: var(--fg); text-decoration: none; }
+        .group-profiles li a:hover .pname { text-decoration: underline; }
+        .group-profiles .pname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .group-profiles .net-dot { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; }
+        @media (max-width: 380px) { .group-profiles ul { grid-template-columns: 1fr; } }
+        header.page-head .push-subscribe { margin-top: 12px; }
+        .push-btn { font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border, #d0d0d0); background: transparent; color: var(--fg, inherit); transition: background .15s, border-color .15s; }
+        .push-btn:hover:not(:disabled) { border-color: var(--accent); }
+        .push-btn:disabled { opacity: .6; cursor: default; }
+        .push-btn.is-on { background: var(--accent); border-color: var(--accent); color: #fff; }
 
         main { padding: 4px 12px 80px; max-width: 470px; margin: 0 auto; }
 
@@ -70,7 +86,8 @@
         .post-head .meta { min-width: 0; flex: 1; }
         .post-head .who { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; color: var(--fg); display: block; }
         .post-head .who:hover { text-decoration: underline; }
-        .post-head .when { font-size: 12px; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+        .post-head .when { font-size: 12px; color: var(--fg-muted); font-variant-numeric: tabular-nums; text-decoration: none; }
+        .post-head a.when:hover { text-decoration: underline; color: var(--fg); }
 
         .post-photo { display: block; width: 100%; background: var(--border); cursor: pointer; }
         .post-photo img { display: block; width: 100%; height: auto; transition: opacity .15s ease; }
@@ -79,8 +96,13 @@
         .post-photos.count-2 { grid-template-columns: 1fr 1fr; }
         .post-photos.count-3, .post-photos.count-4 { grid-template-columns: 1fr 1fr; }
 
-        .post-video { display: block; width: 100%; background: #000; }
+        .post-video { position: relative; width: 100%; background: #000; }
         .post-video video { display: block; width: 100%; height: auto; max-height: 70vh; }
+        .video-cover { display: block; position: relative; }
+        .video-cover img { display: block; width: 100%; height: auto; }
+        .video-cover .video-hint { position: absolute; left: 10px; bottom: 10px; background: rgba(0,0,0,.65); color: #fff; font-size: 12px; font-weight: 600; padding: 5px 9px; border-radius: 999px; }
+        .video-play { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; border: 0; padding: 10px; background: var(--accent); color: #fff; }
+        .video-play:hover { filter: brightness(1.08); }
 
         .post-body { padding: 10px 14px 14px; font-size: 13px; line-height: 1.55; }
         .post-body .caption { white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; }

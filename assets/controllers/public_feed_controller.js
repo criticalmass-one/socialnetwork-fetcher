@@ -30,6 +30,25 @@ export default class extends Controller {
         if (this.observer) this.observer.disconnect();
     }
 
+    // Reveal and play the local <video> in place of the Instagram cover link.
+    playVideo(event) {
+        event.preventDefault();
+        const wrap = event.currentTarget.closest('.post-video');
+        if (!wrap) return;
+
+        const cover = wrap.querySelector('.video-cover');
+        const button = wrap.querySelector('.video-play');
+        const video = wrap.querySelector('video');
+
+        if (cover) cover.hidden = true;
+        if (button) button.hidden = true;
+        if (video) {
+            video.hidden = false;
+            const play = video.play();
+            if (play && typeof play.catch === 'function') play.catch(() => {});
+        }
+    }
+
     async loadMore() {
         if (this.loading || !this.hasMoreValue) return;
         this.loading = true;

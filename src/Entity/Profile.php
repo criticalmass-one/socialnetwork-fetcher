@@ -2,17 +2,19 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
+use ApiPlatform\Doctrine\Orm\Filter\PartialSearchFilter;
+use ApiPlatform\Doctrine\Orm\Filter\SortFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
-use ApiPlatform\Doctrine\Orm\Filter\OrderFilter;
-use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
+use ApiPlatform\Metadata\QueryParameter;
+use App\Doctrine\Filter\IriOrIdFilter;
 use App\State\ClientScopedProfileProcessor;
 use App\State\ProfileChangeIdentifierProcessor;
 use App\State\ProfileMediaDownloadProcessor;
@@ -21,6 +23,9 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\TypeInfo\Type\BuiltinType;
+use Symfony\Component\TypeInfo\TypeIdentifier;
 
 #[ORM\Table(name: 'profile')]
 #[ORM\UniqueConstraint(name: 'uniq_profile_network_identifier', columns: ['network_id', 'identifier'])]
@@ -30,6 +35,14 @@ use Symfony\Component\Serializer\Attribute\Groups;
     operations: [
         new GetCollection(
             description: 'Returns all profiles linked to the authenticated client. Soft-deleted profiles are excluded. See available filters below.',
+            parameters: [
+                'network' => new QueryParameter(filter: new IriOrIdFilter()),
+                'network.identifier' => new QueryParameter(filter: new ExactFilter(), property: 'network.identifier'),
+                'identifier' => new QueryParameter(filter: new PartialSearchFilter(caseSensitive: true)),
+                'title' => new QueryParameter(filter: new PartialSearchFilter(caseSensitive: true)),
+                'autoFetch' => new QueryParameter(filter: new ExactFilter(), nativeType: new BuiltinType(TypeIdentifier::BOOL), castToNativeType: true, schema: ['type' => 'boolean']),
+                'order[:property]' => new QueryParameter(filter: new SortFilter(), properties: ['identifier', 'title', 'createdAt', 'lastFetchSuccessDateTime']),
+            ],
         ),
         new Get(
             description: 'Returns a single profile by ID, including the additionalData payload (profile:detail group). Returns 404 if the profile is not linked to the authenticated client.',
@@ -89,16 +102,13 @@ use Symfony\Component\Serializer\Attribute\Groups;
     denormalizationContext: ['groups' => ['profile:write']],
     order: ['identifier' => 'ASC'],
 )]
-#[ApiFilter(SearchFilter::class, properties: [
-    'network' => 'exact',
-    'network.identifier' => 'exact',
-    'identifier' => 'partial',
-    'title' => 'partial',
-    'autoFetch' => 'exact',
-])]
-#[ApiFilter(OrderFilter::class, properties: ['identifier', 'title', 'createdAt', 'lastFetchSuccessDateTime'])]
 class Profile
 {
+    public const FETCH_PROVIDER_SCRAPECREATORS = 'scrapecreators';
+
+    /** Values of fetchProvider besides null (= the network's default, RSS.app). */
+    public const FETCH_PROVIDERS = [self::FETCH_PROVIDER_SCRAPECREATORS];
+
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[Groups(['profile:read', 'item:read'])]
@@ -176,6 +186,12 @@ class Profile
     #[Groups(['profile:detail', 'profile:write'])]
     #[ApiProperty(description: 'RSS.app feed ID linked to this profile (only set for RSS.app-based networks). Only included on the single-profile endpoint, not in collections.')]
     private ?string $rssAppFeedId = null;
+
+    #[ORM\Column(type: 'string', length: 32, nullable: true)]
+    #[Groups(['profile:read', 'profile:write'])]
+    #[ApiProperty(description: 'Which service fetches this profile. `null` is the network default (RSS.app for Instagram, Threads, Facebook and Twitter); `scrapecreators` reads Instagram and Threads profiles through the ScrapeCreators API instead.', example: 'scrapecreators')]
+    #[Assert\Choice(choices: self::FETCH_PROVIDERS, message: 'Unbekannter Abrufdienst.')]
+    private ?string $fetchProvider = null;
 
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     #[Groups(['profile:read', 'profile:write'])]
@@ -344,6 +360,18 @@ class Profile
     public function setAdditionalData(?array $additionalData): self
     {
         $this->additionalData = $additionalData !== null ? json_encode($additionalData) : null;
+
+        return $this;
+    }
+
+    public function getFetchProvider(): ?string
+    {
+        return $this->fetchProvider;
+    }
+
+    public function setFetchProvider(?string $fetchProvider): self
+    {
+        $this->fetchProvider = $fetchProvider ?: null;
 
         return $this;
     }

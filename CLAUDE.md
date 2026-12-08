@@ -21,7 +21,7 @@ php bin/console fetch-feed mastodon -c 50              # fetch feeds (actual com
 php bin/console fetch-feed bluesky_profile --count=100 # fetch specific network
 php bin/console feed:list instagram_profile           # list profiles
 php bin/console network:list                          # list registered fetchers
-php bin/console app:fetch-scheduled                   # run scheduled fetches (cron-based)
+php bin/console app:fetch-scheduled                   # run scheduled fetches (cron-based, per-network lock skips networks still running)
 php bin/console app:import-profiles                   # import profiles from criticalmass.in API
 php bin/console app:import-items -v                   # import items from criticalmass.in API
 php bin/console app:import-items --network=twitter    # import only one network
@@ -76,6 +76,8 @@ Network fetchers are auto-discovered: any class implementing `NetworkFeedFetcher
 - **Direct API fetchers**: `MastodonFeedFetcher`, `BlueskyFeedFetcher`, `HomepageFeedFetcher` — each extends `AbstractNetworkFeedFetcher` and calls the network's API directly
 - **RSS.app-based fetchers**: `FacebookFeedFetcher`, `InstagramFeedFetcher`, `ThreadFeedFetcher` — extend `RssApp\Fetcher` (abstract), which proxies through RSS.app's API
 
+- **ScrapeCreators-based fetchers**: `InstagramScrapeCreatorsFeedFetcher`, `ThreadsScrapeCreatorsFeedFetcher` — extend `ScrapeCreators\Fetcher` and read the paid ScrapeCreators API. They share the network identifier with the RSS.app fetcher; which one takes a profile is decided in `supports()` by `Profile.fetchProvider` (`null` = RSS.app, `scrapecreators`). See "ScrapeCreators" below.
+
 ### Each Network Fetcher Directory Contains
 
 - `*FeedFetcher.php` — implements `NetworkFeedFetcherInterface`, orchestrates fetching
@@ -89,6 +91,8 @@ Network fetchers are auto-discovered: any class implementing `NetworkFeedFetcher
 - **Network** — Social network definition: `id`, `identifier`, `name`, `icon`, `backgroundColor`, `textColor`, `cronExpression`.
 - **Client** — API client: `id`, `name`, `token`, `enabled`, `profiles` (ManyToMany via `client_profile` join table), `createdAt`.
 - **Group** — Named bundle of a client's profiles (table `profile_group`, unique `(client_id, name)`): `id`, `name`, `description`, `color`, `client` (ManyToOne, NOT NULL — a group belongs to exactly one client, unlike shared profiles), `profiles` (ManyToMany via `profile_group_profile`), `createdAt`. Also carries the **public page** config: `publicPageEnabled`, `publicSlug` (unique), `publicPasswordHash`, `publicTitle`, `publicDescription`, `showPhotos`, `showVideos`, `showTranscript`, `showCaptions`, `timeWindowDays`. Serialization groups `group:read` (incl. `profileCount`, `publicUrl`, `publicPasswordProtected`), `group:detail` (embeds `profiles`), `group:write` (incl. write-only `publicPassword`). Used to read a combined feed per group. See "Public Group Page" below.
+- **PushSubscription** (table `push_subscription`) — a browser Web Push subscription for a group's public page: `id`, `group` (FK, cascade delete), `endpoint`, `p256dh`, `auth`, `createdAt`. See "Push Notifications".
+- **PublicPageEvent** (table `public_page_event`) — one timestamped row per public-page view or outbound-link click: `id`, `group` (FK, cascade delete), `type` (`view`|`click`), `url` (nullable, for clicks), `occurredAt`. See "Public Page Analytics".
 
 ### Media Download System
 
@@ -104,6 +108,9 @@ Profiles can opt into automatic photo/video downloads via `savePhotos` and `save
 - Manual download via button on item detail page (Stimulus `media_download_controller`)
 - **API-triggered (re)download**: `POST /api/items/{id}/download-media` and `POST /api/profiles/{id}/download-media` (`?force=true` to re-queue all) mark items `pending` via `ItemMediaDownloadProcessor`/`ProfileMediaDownloadProcessor` (client-scoped, 202, require `savePhotos`/`saveVideos`); the actual download runs out-of-band via the `app:download-media --pending` cron. No Messenger — the queue is the `mediaStatus=pending` column.
 - Item entity stores `photoPaths` (JSON array of relative paths), `videoPath` (string), `mediaStatus`, `mediaError`
+- **Video-only failures** (photos saved, video failed) keep `mediaStatus=completed` with the video error in `mediaError`; the item detail page surfaces it as an amber "Video fehlgeschlagen" warning so a missing video isn't mistaken for success.
+- **Instagram media is largely un-fetchable server-side** (Instagram blocks datacenter IPs); use the browser Media Upload path (see "Browser Media Upload"). Keep `yt-dlp` on the nightly channel.
+- **RSS.app client** (`src/RssApp/RssApp.php`) retries HTTP 429 with bounded backoff (honours `Retry-After`, gives up rather than blocking a request too long) — see `WebPushSender`/`RssApp` for the pattern. RSS.app networks are polled per the network `cron_expression`.
 
 ### Video Transcription System
 
@@ -116,6 +123,17 @@ Profiles can opt into automatic transcription of downloaded videos via the `tran
 - **API-triggered (re)transcription**: `POST /api/items/{id}/transcribe` and `POST /api/profiles/{id}/transcribe` (`?force=true` to re-queue all) mark items `pending` via `ItemTranscriptionProcessor`/`ProfileTranscriptionProcessor` (client-scoped, 202, require `transcribeVideos`; item route also requires a downloaded video).
 - The transcript is shown on the item detail page (Web-UI) and exposed on the single-item API GET (`item:detail` group). `transcriptStatus`/`transcriptError` are in `item:read`.
 - **Ops**: whisper.cpp binary + ggml model are a manual server-side install (see `WHISPER_*` env vars). Schedule `app:transcribe --pending` in cron alongside `app:download-media --pending`.
+
+### ScrapeCreators (replacement for RSS.app, per profile)
+
+RSS.app keeps deactivating Instagram feeds, so Instagram and Threads can be read through `https://api.scrapecreators.com` instead (`src/ScrapeCreators/`). Facebook and Twitter are **not** covered: in a test (11/2026) the Facebook endpoint skipped posts and the Twitter endpoint returned no retweets.
+
+- **Switch**: `Profile.fetchProvider` (nullable string, `Profile::FETCH_PROVIDERS`) — form field "Abrufdienst", API field in `profile:read`/`profile:write`. `RssApp\Fetcher::supports()` steps aside for switched profiles, `ScrapeCreators\Fetcher::supports()` takes them.
+- **`ScrapeCreators`** — HTTP client (`x-api-key`, `SCRAPECREATORS_API_KEY`), one request = one credit. `getInstagramPostsPage()` pages with `next_max_id`; Threads has no paging. Errors arrive as JSON, partly with `"success": true` and HTTP 404 (private profile) — everything with an `error` key or status ≥ 400 becomes a `ScrapeCreatorsException` and thereby a fetch failure on the profile. Failed requests are not charged.
+- **Throttle**: the network cron runs every 15 minutes, a credit per request would be ~100 per profile and day. `ScrapeCreators\Fetcher::supports()` therefore declines a profile whose last attempt (success or failure) is younger than `SCRAPECREATORS_MIN_INTERVAL_HOURS` (default 24); the run then finds no fetcher and skips it. The manual fetch (`ProfileController`) builds a model profile without fetch dates and is never throttled.
+- **Instagram paging** (`InstagramScrapeCreatorsFeedFetcher::loadPosts`): after the first page, further pages (`MAX_PAGES` = 4 in total) are only requested while a page holds nothing older than `lastFetchSuccessDateTime` minus one day; the first three posts of page one are ignored for that check because pinned posts can be arbitrarily old. A profile without a previous success gets one page. In prod data (60 days to 11/2026) a day with more than twelve posts per profile occurred four times, so the extra credits are rare. A failing further page keeps the earlier pages and is only logged.
+- **`PostConverter`** — builds the item. The permalink deliberately has the exact form RSS.app stored (`https://www.instagram.com/p/<code>` without trailing slash, also for reels; `https://threads.net/@<name>/post/<code>`), because the persister dedupes on `uniqueIdentifier` — changing the form would duplicate every item of a switched profile. `raw` is a compact summary with `provider: scrapecreators` and `media[]` (direct CDN URLs, largest version each).
+- **Media**: `MediaUrlExtractor` recognises that payload (`hasDirectMedia()`), returns the picture URLs / the video file URL, and `MediaDownloadService` skips the yt-dlp photo extraction for such items. The server can load these CDN URLs although Instagram itself blocks it. The URLs expire; every fetch rewrites `raw`, so a later retry uses fresh ones.
 
 ### Changing a Profile Identifier
 
@@ -135,9 +153,46 @@ single column) at `/p/{publicSlug}`, configurable per group.
 - **`PublicSlugGenerator`** (`src/Group/`) — 16-char base62 slug, collision-checked against `public_slug`. A slug is generated automatically the first time the page is enabled (Web-UI controller and API processor); it is never overwritten on later edits and can be rotated via the regenerate action.
 - **`PublicGroupController`** (`/p/{slug}`, no auth) — `page` renders the feed, `more` returns the next infinite-scroll fragment, `unlock` handles the password gate (verified password stored in the session). **Media/caption exposure is decided server-side** in `buildViewItems()` — disabled photos/videos/transcripts never reach the browser. Uses `ItemRepository::findPaginatedForPublicGroup()` / `countForPublicGroup()` (live members, hidden/deleted excluded, optional time window). 404 when the group is missing or its page is disabled.
 - **Security**: `/p/` is opened as `PUBLIC_ACCESS` in `security.yaml` (before the admin catch-all). Password-protected pages are gated purely in the controller via a session flag — no user/login system.
-- **Rendering**: standalone Twig under `templates/public/` (`base` with its own light/dark CSS, `group`, `_cards`, `_card`, `password`), a dedicated `public` importmap entrypoint (`assets/public.js`) that boots only the `public_feed` Stimulus controller (infinite scroll + "… mehr" caption clamp), and the `public_linkify` Twig filter (`src/Twig/`, escapes then linkifies URLs/hashtags/mentions).
+- **Rendering**: standalone Twig under `templates/public/` (`base` with its own light/dark CSS, `group`, `_cards`, `_card`, `password`), a dedicated `public` importmap entrypoint (`assets/public.js`) that boots only the `public_feed` Stimulus controller (infinite scroll, "… mehr" caption clamp, `playVideo` action), and Twig filters/functions in `src/Twig/`: `public_linkify` (escapes then linkifies URLs/hashtags/mentions), `public_profile_name` (shows the profile title, else the handle derived from the identifier, not the full URL), `public_out(group, url)` (see Analytics).
+- **Card behaviour**: profile name/avatar, photos, the post **date/time**, and the collapsible profile list all link to the original post/network via `public_out` (counted clicks). **Videos do not autoplay** — the cover links to the Instagram post; a separate "Video hier abspielen" button (`playVideo`) reveals the local `<video>`. The header shows a collapsible "N Profile in dieser Gruppe" list (live members, linked to their network pages).
 - **Admin Web-UI**: "Öffentliche Seite" section in `GroupType` (enable, title, description, time window, content toggles, optional password with a remove toggle — a blank password field keeps the existing one), a status/URL card on the group show page, and `POST /groups/{id}/regenerate-slug`.
 - **REST API**: the public-page fields are in `group:read`/`group:write`; `publicPassword` is write-only (hashed by the entity, never returned) and `publicUrl` is a computed absolute URL added by `GroupPublicUrlNormalizer`. Enabling the page via POST/PUT/PATCH auto-generates the slug; PUT preserves the non-writable slug.
+
+### Public Page Analytics
+
+Admin-only view/click statistics for public group pages, backed by the
+`PublicPageEvent` table (one timestamped row per event).
+
+- **`PublicPageAnalytics`** (`src/PublicPage/`) — `recordView(Group)`, `recordClick(Group, url)`, and `summary(Group)` (total views/clicks, views in the last 7/30 days, top clicked links). Uses `PublicPageEventRepository`.
+- **Views**: `PublicGroupController::page` records a view on every `GET /p/{slug}` (server-side, counts every hit).
+- **Clicks**: outbound links are rewritten by the `public_out(group, url)` Twig function to `GET /p/{slug}/go?u=<url>&s=<sig>`. `trackOutbound` verifies the HMAC signature (`OutboundLinkSigner`, keyed by `%kernel.secret%`), records the click, and 302-redirects to the target. The signature prevents the redirect from being an open redirect; an invalid signature redirects to the public page without recording. This replaced an earlier `sendBeacon` approach that ad-blockers silently dropped.
+- **Display**: `GroupController::show` computes the summary only when `is_granted('ROLE_ADMIN')` and passes it as `stats`; the group show page renders a "Statistik (nur Admin)" card. Client-token users don't see it.
+
+### Push Notifications
+
+Web Push for public group pages is **fully implemented but the public-page
+subscribe button is currently hidden** (removed from `templates/public/group.html.twig`
+pending rework; backend + endpoints stay in place). Re-enable by re-adding the
+`data-controller="push-subscribe"` button block.
+
+- **`src/Push/`** — `WebPushSender` (minishlink/web-push + VAPID; prunes expired 404/410 subscriptions; no-op without VAPID keys), `GroupPushNotifier` (accumulates new-item counts per public group during a fetch run, dispatches one bundled notification per group — "3 neue Beiträge …"), `WebPushSenderInterface`.
+- **Trigger**: `FeedFetcher` records the per-profile new-item delta (`FeedItemPersisterInterface::getNewCount()`) and calls `GroupPushNotifier::dispatch()` at the end of the run (bundled-per-fetch).
+- **Endpoints** (public, under `/p/`): `POST /p/{slug}/push/subscribe` + `/unsubscribe`. Service worker served as a static file at `public/push-sw.js` (root scope covers `/p/`). Stimulus `push_subscribe_controller`. VAPID keys via `VAPID_*` env (empty disables push); `DEFAULT_URI` drives absolute notification links from the fetch cron.
+
+### Browser Media Upload & Chrome Extension
+
+Instagram media **cannot be downloaded server-side** — Instagram returns 404/"empty
+media response" for `/p/` posts from datacenter IPs even with valid cookies (only
+Facebook videos download reliably; keep `yt-dlp` on the **nightly** channel). The
+workaround pushes media in from a logged-in browser (residential IP).
+
+- **`MediaUploadController`** — `POST /media-upload` (bearer `MEDIA_UPLOAD_TOKEN`, opened as `PUBLIC_ACCESS`, token checked in the controller). Attaches an uploaded video/photos to the item matching the given `permalink` (matches `/p/`, `/reel/`, `/reels/`, `/tv/` forms and trailing slash), marks `mediaStatus=completed`, and queues transcription for videos on transcribe-enabled profiles. If no item exists yet, it **creates one** from the posted `author` (matched to a profile via `ProfileRepository::findOneByAccountName`), `text` and `dateTime`, using the permalink as `uniqueIdentifier` so a later RSS.app fetch dedupes instead of duplicating. Stores files via the Flysystem media storage.
+- **`browser-extension/`** (Manifest V3) — on an Instagram post page, resolves the media via Instagram's own API (`api/v1/media/{id}/info/`, media id derived from the shortcode, `X-IG-App-ID`; falls back to `og:`/page-JSON), downloads the bytes with the browser session and uploads them to `/media-upload`. Options page holds the app URL + token. See `browser-extension/README.md`.
+
+### Creating Profiles & Network Detection
+
+- **New-profile form** (`/profiles/new`): only the identifier is required. The numeric `id` (not auto-generated — imported profiles keep their criticalmass.in id) is assigned via `ProfileRepository::findNextFreeId()`, and the network is auto-detected via **`NetworkDetector`** (`src/Profile/`), which matches the identifier against each `Network.profileUrlPattern` — the catch-all `homepage` network is only a fallback so real Instagram/Facebook/... URLs resolve to their actual network. Ambiguous/unknown → the network dropdown stays available for a manual pick.
+- **Manual RSS.app feed id**: the "RSS.app-Feed-ID" card on the profile show page (`POST /profiles/{id}/rss-app-feed-id`) sets `rssAppFeedId` by hand (from the RSS.app dashboard) without any API call — used when automatic registration hits HTTP 429.
 
 ### Serializer
 
@@ -157,9 +212,12 @@ Custom `App\Serializer\Serializer` (not Symfony's framework serializer). Uses `N
 ### Web UI
 
 - **Authentication**: Form login at `/login`, in-memory admin user via `WEB_ADMIN_USERNAME`/`WEB_ADMIN_PASSWORD_HASH` env vars, implemented in `WebUserProvider`
-- **Controllers**: `DashboardController`, `NetworkController`, `ProfileController`, `ItemController`, `ClientController`, `GroupController`, `LoginController`. `PublicGroupController` serves the unauthenticated public group page at `/p/{slug}` (see "Public Group Page").
+- **Controllers**: `DashboardController`, `NetworkController`, `ProfileController`, `ItemController`, `ClientController`, `GroupController`, `LoginController`, `MediaUploadController` (browser media upload). `PublicGroupController` serves the unauthenticated public group page at `/p/{slug}` (see "Public Group Page").
+- **Login**: form login also offers "Angemeldet bleiben" — signature-based `remember_me` on the `main` firewall (30 days, no DB table), issued only when the `_remember_me` checkbox is sent.
 - **Frontend stack**: Bootstrap 5.3, Stimulus controllers, Handlebars templates, Symfony Asset Mapper (no build step)
-- **Stimulus controllers** (`assets/controllers/`): `profile_list_controller`, `item_list_controller`, `profile_fetch_controller`, `profile_toggle_controller`, `toggle_controller`, `confirm_controller`, `flash_controller`, `media_download_controller`, `public_feed_controller` (public group page, loaded via the separate `public` importmap entrypoint)
+- **Stimulus controllers** (`assets/controllers/`): `profile_list_controller` (also drives sorting — see below), `item_list_controller`, `profile_fetch_controller`, `profile_toggle_controller`, `toggle_controller`, `confirm_controller`, `flash_controller`, `media_download_controller`, `searchable_select_controller` (Tom Select on `<select>` carrying `data-controller="searchable-select"`, e.g. the group profile picker — searches label + per-option `data-title`/`data-identifier`), `push_subscribe_controller` (public page), `public_feed_controller` (public group page, separate `public` importmap entrypoint).
+- **Profile list** (`/profiles`): AJAX search + network/status filters **and a sort dropdown** (`ProfileRepository::findPaginated($sort)`: `identifier`, `fetch_desc`/`fetch_asc` by `lastFetchSuccessDateTime`, `created_desc`/`created_asc` by `createdAt`; date sorts keep NULLs last on both MySQL and PostgreSQL via a `HIDDEN` flag).
+- **Group profile membership**: the `GroupType` profiles field uses the searchable select; on save `GroupController::reconcileGroupProfilesWithClient` auto-links an admin-added profile to the group's client (client-token users stay restricted to their own profiles), so the group ⊆ client invariant holds.
 - **CSS**: Custom design system in `assets/styles/app.css` (dark sidebar, stat cards, network cards, data tables)
 - **AJAX patterns**: Profile and item lists use Stimulus + Handlebars for client-side rendering with AJAX pagination, search, and filtering. Controllers return JSON when `X-Requested-With: XMLHttpRequest` header is present.
 
@@ -174,6 +232,7 @@ Custom `App\Serializer\Serializer` (not Symfony's framework serializer). Uses `N
 - `POST /api/profiles/{id}/transcribe` and `POST /api/items/{id}/transcribe`: queue video (re)transcription (202, client-scoped, require `transcribeVideos`, drained by `app:transcribe --pending`)
 - Groups: full CRUD `GET/POST/PUT/PATCH/DELETE /api/groups[/{id}]` (writes via `ClientScopedGroupProcessor`, GET scoped by `ClientScopedGroupExtension`). Membership convenience routes `POST /api/groups/{id}/profiles` + `DELETE /api/groups/{id}/profiles/{profileId}` in `GroupMembershipController`. Combined feed `GET /api/groups/{groupId}/items` via `GroupItemsProvider` (filters since/until/network, excludes hidden/deleted), plus RSS at `GET /api/feeds/groups/{id}.rss`. Public-page settings (incl. write-only `publicPassword`, computed `publicUrl`) are read/written on the same resource — see "Public Group Page". Referenced profiles must belong to the client (400); foreign groups 404.
 - Networks: public read access
+- Collection filters are declared as `parameters: [... => new QueryParameter(filter: ...)]` on the main `GetCollection` of `Item`/`Profile`/`Group` (the legacy `#[ApiFilter]` attribute is deprecated since API Platform 4.4). Relation filters (`profile`, `profile.network`, `network`, `profiles`) use `App\Doctrine\Filter\IriOrIdFilter`, which accepts an IRI or a plain numeric id.
 - OpenAPI docs at `/api/docs`
 
 ## Adding a New Network Fetcher
@@ -190,11 +249,12 @@ No service registration needed — autoconfiguration handles it.
 
 ## Git Workflow
 
-- Never commit directly to `main`. Every feature, fix, or refactoring gets its own branch.
-- Never squash commits. Keep individual commits as logical, reviewable work packages so each step remains traceable.
+- Never commit directly to `main`. Every feature, fix, or refactoring gets its own branch — **create the branch (`git checkout -b <name> main`) as the first step, before any edit** (it is easy to keep editing on `main` after a `git checkout main && git pull`).
+- Never squash commits. Keep individual commits as logical, reviewable work packages so each step remains traceable. Merge PRs with `--merge` (or rebase), never `--squash`.
 - PRs must have appropriate labels (e.g. `bug`, `enhancement`, `AI-generated`) and be assigned to `maltehuebner`.
 - PRs may only be merged after all tests have passed (`bin/phpunit`).
 - Delete remote branches after merging.
+- **Deploy** = `git pull` on `main` on the server; new PHP classes need `composer dump-autoload --classmap-authoritative`, JS/asset changes need `asset-map:compile` (+ `importmap:install` for new packages), migrations need `doctrine:migrations:migrate --env=prod`, then always `cache:clear --env=prod`.
 
 ## Documentation
 
@@ -211,7 +271,7 @@ The app can run as a standalone instance that imports data from the criticalmass
 
 ## Environment Variables
 
-Key vars in `.env`: `CRITICALMASS_HOSTNAME` (API base URL), `RSS_APP_API_KEY`, `RSS_APP_API_SECRET`, `WEB_ADMIN_USERNAME`, `WEB_ADMIN_PASSWORD_HASH`, `DATABASE_URL`, `WHISPER_CLI_PATH`/`WHISPER_MODEL_PATH`/`WHISPER_LANGUAGE` (video transcription; empty model path disables it). The `$criticalmassHostname` binding in `services.yaml` injects into `ProfileFetcher`, `ImportProfilesCommand`, `ImportItemsCommand`, and `ProfilePersister`.
+Key vars in `.env`: `CRITICALMASS_HOSTNAME` (API base URL), `RSS_APP_API_KEY`, `RSS_APP_API_SECRET`, `WEB_ADMIN_USERNAME`, `WEB_ADMIN_PASSWORD_HASH`, `DATABASE_URL`, `WHISPER_CLI_PATH`/`WHISPER_MODEL_PATH`/`WHISPER_LANGUAGE` (video transcription; empty model path disables it), `YT_DLP_COOKIES_FILE`. Added since: `DEFAULT_URI` (absolute URLs in CLI/cron contexts — set to the public origin; drives `framework.router.default_uri`), `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT` (web push; empty disables it), `MEDIA_UPLOAD_TOKEN` (bearer for `POST /media-upload`; empty disables the endpoint), `SCRAPECREATORS_API_KEY` (ScrapeCreators fetchers; empty makes switched profiles fail with a clear message). Real secrets live in `.env.local` (prod) / `.env.test` uses dummies. Binds are in `services.yaml` (`$criticalmassHostname`, `$vapidPublicKey`, `$mediaUploadToken`, `$appSecret` = `%kernel.secret%`, …).
 
 ## Local Development
 

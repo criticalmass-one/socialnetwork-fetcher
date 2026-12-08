@@ -34,6 +34,7 @@ class GroupType extends AbstractType
                 'label' => 'Client',
                 'placeholder' => 'Client wählen...',
                 'help' => 'Eigentümer-Client der Gruppe. Bestimmt, wer sie über die API sieht.',
+                'attr' => ['data-controller' => 'searchable-select'],
             ]);
         }
 
@@ -54,8 +55,16 @@ class GroupType extends AbstractType
                 'expanded' => false,
                 'label' => 'Profile',
                 'required' => false,
-                'attr' => ['size' => 15],
+                'attr' => [
+                    'data-controller' => 'searchable-select',
+                    'data-searchable-select-placeholder-value' => 'Profil suchen und hinzufügen …',
+                    'data-searchable-select-search-fields-value' => json_encode(['text', 'title', 'identifier']),
+                ],
                 'choice_label' => fn(Profile $p) => sprintf('%s — %s', $p->getNetwork()?->getName() ?? '?', $p->getDisplayName()),
+                'choice_attr' => fn(Profile $p) => [
+                    'data-title' => (string) $p->getTitle(),
+                    'data-identifier' => (string) $p->getIdentifier(),
+                ],
                 'query_builder' => fn(EntityRepository $repository) => $repository->createQueryBuilder('p')
                     ->leftJoin('p.network', 'n')
                     ->addSelect('n')

@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Entity\Client;
 use App\Entity\Group;
+use App\Entity\Network;
 use App\Entity\Profile;
 use App\Form\ProfileType;
 use App\FeedFetcher\FeedFetcher;
@@ -14,6 +15,7 @@ use App\Model\Profile as ModelProfile;
 use App\Profile\IdentifierChangeException;
 use App\Profile\IdentifierChangeResult;
 use App\Profile\IdentifierChanger;
+use App\Profile\NetworkDetector;
 use App\Repository\GroupRepository;
 use App\Repository\ItemRepository;
 use App\Repository\NetworkRepository;
@@ -23,6 +25,7 @@ use App\RssApp\RegistrationResult;
 use App\RssApp\RssAppInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -44,11 +47,15 @@ class ProfileController extends AbstractController
             $networkIds = [$request->query->getInt('network')];
         }
         $status = $request->query->getString('status', '');
+        $sort = $request->query->getString('sort', 'identifier');
+        if (!in_array($sort, ProfileRepository::SORTS, true)) {
+            $sort = 'identifier';
+        }
 
         $total = $profileRepository->countFiltered($networkIds, $search, $status);
         $pages = max(1, (int) ceil($total / self::PROFILES_PER_PAGE));
         $page = min($page, $pages);
-        $profiles = $profileRepository->findPaginated($page, self::PROFILES_PER_PAGE, $networkIds, $search, $status);
+        $profiles = $profileRepository->findPaginated($page, self::PROFILES_PER_PAGE, $networkIds, $search, $status, $sort);
 
         $profileIds = array_map(static fn ($p) => $p->getId(), $profiles);
         $itemCounts = $itemRepository->countByProfileIds($profileIds);
@@ -80,12 +87,18 @@ class ProfileController extends AbstractController
             'search' => $search,
             'selectedNetworks' => $networkIds,
             'selectedStatus' => $status,
+            'selectedSort' => $sort,
         ]);
     }
 
     #[Route('/new', name: 'app_profile_new')]
-    public function new(Request $request, EntityManagerInterface $em, FeedRegistrar $feedRegistrar): Response
-    {
+    public function new(
+        Request $request,
+        EntityManagerInterface $em,
+        FeedRegistrar $feedRegistrar,
+        ProfileRepository $profileRepository,
+        NetworkDetector $networkDetector,
+    ): Response {
         $profile = new Profile();
         $profile->setCreatedAt(new \DateTimeImmutable());
 
@@ -93,16 +106,40 @@ class ProfileController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $em->persist($profile);
-            $em->flush();
+            $networkError = false;
 
-            $result = $feedRegistrar->registerIfNeeded($profile);
+            // Network is optional in the form: derive it from the identifier
+            // unless the user picked one manually.
+            if ($profile->getNetwork() === null) {
+                $detection = $networkDetector->detect((string) $profile->getIdentifier());
 
-            $em->flush();
+                if ($detection->isDetected()) {
+                    $profile->setNetwork($detection->network);
+                } else {
+                    $form->get('network')->addError(new FormError($detection->isAmbiguous()
+                        ? sprintf(
+                            'Der Identifier passt auf mehrere Netzwerke (%s). Bitte wähle das Netzwerk manuell.',
+                            implode(', ', array_map(static fn (Network $n): string => (string) $n->getName(), $detection->candidates)),
+                        )
+                        : 'Das Netzwerk konnte nicht aus dem Identifier ermittelt werden. Bitte prüfe die URL oder wähle das Netzwerk manuell.'));
+                    $networkError = true;
+                }
+            }
 
-            $this->addFlash('success', $this->buildCreationFlashMessage($result));
+            if (!$networkError) {
+                // The id column is not auto-generated (profiles imported from
+                // criticalmass.in keep their id), so assign the next free one.
+                $profile->setId($profileRepository->findNextFreeId());
+                $em->persist($profile);
+                $em->flush();
 
-            return $this->redirectToRoute('app_profile_show', ['id' => $profile->getId()]);
+                $result = $feedRegistrar->registerIfNeeded($profile);
+                $em->flush();
+
+                $this->addFlash('success', $this->buildCreationFlashMessage($result));
+
+                return $this->redirectToRoute('app_profile_show', ['id' => $profile->getId()]);
+            }
         }
 
         return $this->render('profile/new.html.twig', [
@@ -250,6 +287,24 @@ class ProfileController extends AbstractController
             'profile' => $profile,
             'form' => $form,
         ]);
+    }
+
+    #[Route('/{id}/rss-app-feed-id', name: 'app_profile_set_rss_app_feed_id', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function setRssAppFeedId(Request $request, Profile $profile, EntityManagerInterface $em): Response
+    {
+        if (!$this->isCsrfTokenValid('set-rss-app-feed-id-' . $profile->getId(), $request->request->getString('_token'))) {
+            return $this->redirectToRoute('app_profile_show', ['id' => $profile->getId()]);
+        }
+
+        $feedId = trim($request->request->getString('rss_app_feed_id'));
+        $profile->setRssAppFeedId($feedId !== '' ? $feedId : null);
+        $em->flush();
+
+        $this->addFlash('success', $feedId !== ''
+            ? sprintf('RSS.app-Feed-ID „%s" wurde gesetzt.', $feedId)
+            : 'RSS.app-Feed-ID wurde entfernt.');
+
+        return $this->redirectToRoute('app_profile_show', ['id' => $profile->getId()]);
     }
 
     #[Route('/{id}/change-identifier', name: 'app_profile_change_identifier', requirements: ['id' => '\d+'], methods: ['POST'])]
@@ -416,6 +471,7 @@ class ProfileController extends AbstractController
         $modelProfile->setIdentifier($profile->getIdentifier());
         $modelProfile->setNetwork($profile->getNetwork()->getIdentifier());
         $modelProfile->setFetchSource($profile->isFetchSource());
+        $modelProfile->setFetchProvider($profile->getFetchProvider());
 
         $fetcher = null;
         foreach ($feedFetcher->getNetworkFetcherList() as $networkFetcher) {
@@ -451,6 +507,13 @@ class ProfileController extends AbstractController
             }
 
             $feedItemPersister->persistFeedItemList($feedItemList, $fetchResult)->flush();
+
+            // The fetcher may flag the profile as failed without throwing (e.g. a
+            // deactivated RSS.app feed still returns its old items) — surface that
+            // instead of reporting a success.
+            if ($modelProfile->getLastFetchFailureDateTime() !== null) {
+                throw new \RuntimeException((string) $modelProfile->getLastFetchFailureError());
+            }
 
             $profile->setLastFetchSuccessDateTime(new \DateTimeImmutable());
             $profile->setLastFetchFailureDateTime(null);
