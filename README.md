@@ -51,6 +51,8 @@ Key environment variables:
 | `CRITICALMASS_HOSTNAME` | criticalmass.in API hostname | `criticalmass.in` |
 | `RSS_APP_API_KEY` | RSS.app API key (for Instagram, Facebook, Threads, Twitter) | — |
 | `RSS_APP_API_SECRET` | RSS.app API secret | — |
+| `SCRAPECREATORS_API_KEY` | ScrapeCreators API key (Instagram and Threads for profiles switched to `fetchProvider=scrapecreators`) | — |
+| `SCRAPECREATORS_MIN_INTERVAL_HOURS` | Minimum hours between two ScrapeCreators fetches of one profile (`0` = none) | `24` |
 | `WEB_ADMIN_USERNAME` | Web UI admin username | `admin` |
 | `WEB_ADMIN_PASSWORD_HASH` | Bcrypt hash for web login | `$2y$13$changeme` |
 
@@ -100,6 +102,11 @@ php bin/console fetch-feed instagram_profile --count=50
 php bin/console app:fetch-scheduled
 ```
 
+`app:fetch-scheduled` is meant to run from cron every minute. It holds a lock per network
+(`LOCK_DSN`, default `flock`): a network whose previous run is still in progress is skipped
+for that minute, so two runs never fetch the same profiles at once. Other due networks run
+as usual. Do not wrap the cron job in a global `flock` — skipped minutes are not caught up.
+
 Options for `fetch-feed`:
 
 | Option | Short | Description |
@@ -140,6 +147,16 @@ php bin/console app:client:enable <name>              # enable client
 php bin/console app:client:disable <name>             # disable client
 ```
 
+### ScrapeCreators (alternative to RSS.app)
+
+Instagram and Threads profiles can be fetched through the [ScrapeCreators](https://scrapecreators.com) API instead of RSS.app. The switch is per profile: set **Abrufdienst** to *ScrapeCreators* in the profile form, or `"fetchProvider": "scrapecreators"` via `PATCH /api/profiles/{id}`; `null` returns the profile to RSS.app. Needs `SCRAPECREATORS_API_KEY`.
+
+- One request costs one credit and returns a page of posts — twelve for Instagram, pinned posts first. Usually a fetch is one request. For Instagram the fetcher turns further pages (at most four in total) while a page holds nothing older than the last successful fetch, so a profile posting more than twelve times between two fetches loses nothing; Threads has no paging. Requests for deleted or private profiles fail without being charged and are recorded as a fetch failure on the profile.
+- Permalinks have the same form RSS.app delivered (`https://www.instagram.com/p/<code>`, `https://threads.net/@<name>/post/<code>`), so a switched profile updates its existing items instead of duplicating them.
+- The stored `raw` payload is a compact summary (`provider`, `code`, `caption`, `owner`, `media[]` with direct picture/video URLs), not Instagram's full JSON. Photos and videos are downloaded straight from those URLs, without `yt-dlp` probing the permalink — this also works from the server, where Instagram itself is blocked. The URLs expire after a while and are refreshed with every fetch.
+- A profile needs no RSS.app feed while it is switched; an existing feed stays untouched.
+- A switched profile is fetched at most once per `SCRAPECREATORS_MIN_INTERVAL_HOURS` (default 24), counted from its last attempt, although the network cron runs every few minutes — otherwise 50 profiles would use about 5,000 credits a day. The "fetch now" button ignores the interval.
+
 ### RSS.app integration
 
 ```bash
@@ -147,7 +164,13 @@ php bin/console app:rssapp:sync-feed-ids              # sync RSS.app feed IDs to
 php bin/console app:rssapp:sync-feed-ids --dry-run    # preview
 php bin/console app:rssapp:sync-feed-ids --network=instagram_profile
 php bin/console app:rssapp:sync-feed-ids --force      # re-check existing feed IDs
+php bin/console app:rssapp:stale-feeds                # profiles that went silent recently (last 60 days)
+php bin/console app:rssapp:stale-feeds --all          # include long-dead profiles
+php bin/console app:rssapp:stale-feeds --network=instagram_profile --max-age=30
+php bin/console app:rssapp:stale-feeds --fail-on-stale  # exit code 1 if any found (cron/monitoring)
 ```
+
+**Silently failing feeds:** RSS.app deactivates feeds whose source it can no longer scrape (`is_active: false`); the fetch then records a failure on the profile. RSS.app can also keep a feed *active* while it is stuck on its last known items. That is detected heuristically — the newest item is older than 5× the profile's median posting gap and at least 7 days — and only logged as a warning during fetch, because it is indistinguishable from an account that simply went quiet. `app:rssapp:stale-feeds` lists such profiles.
 
 **Changing an identifier:** when an account is renamed (e.g. a new Instagram username), change the profile's identifier via the "Identifier ändern" action on the profile page in the Web UI or the `POST /api/profiles/{id}/change-identifier` endpoint. RSS.app cannot re-point an existing feed to a new source URL, so the old feed is deleted and a new one is created for the new identifier and its current items imported. The profile row and all previously imported items are kept, so no history is lost.
 
@@ -359,10 +382,10 @@ bin/phpunit --filter testParseHandleFormat            # run single test
 
 ## Tech Stack
 
-- **Framework**: Symfony 8.0
+- **Framework**: Symfony 8.1
 - **PHP**: 8.5+
 - **Database**: PostgreSQL 16
-- **API**: API Platform 4.2
+- **API**: API Platform 5.0
 - **Frontend**: Bootstrap 5.3, Stimulus 3.2, Handlebars 4.7
 - **Assets**: Symfony Asset Mapper (no build step)
 - **Testing**: PHPUnit 13

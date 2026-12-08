@@ -471,6 +471,7 @@ class ProfileController extends AbstractController
         $modelProfile->setIdentifier($profile->getIdentifier());
         $modelProfile->setNetwork($profile->getNetwork()->getIdentifier());
         $modelProfile->setFetchSource($profile->isFetchSource());
+        $modelProfile->setFetchProvider($profile->getFetchProvider());
 
         $fetcher = null;
         foreach ($feedFetcher->getNetworkFetcherList() as $networkFetcher) {
@@ -506,6 +507,13 @@ class ProfileController extends AbstractController
             }
 
             $feedItemPersister->persistFeedItemList($feedItemList, $fetchResult)->flush();
+
+            // The fetcher may flag the profile as failed without throwing (e.g. a
+            // deactivated RSS.app feed still returns its old items) — surface that
+            // instead of reporting a success.
+            if ($modelProfile->getLastFetchFailureDateTime() !== null) {
+                throw new \RuntimeException((string) $modelProfile->getLastFetchFailureError());
+            }
 
             $profile->setLastFetchSuccessDateTime(new \DateTimeImmutable());
             $profile->setLastFetchFailureDateTime(null);

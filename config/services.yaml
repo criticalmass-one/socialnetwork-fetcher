@@ -1,8 +1,11 @@
+# yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
+
 # This file is the entry point to configure your own services.
 # Files in the packages/ subdirectory configure your dependencies.
+# See also https://symfony.com/doc/current/service_container/import.html
 
 # Put parameters here that don't need to change on each machine where the app is deployed
-# https://symfony.com/doc/current/best_practices/configuration.html#application-related-configuration
+# https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
 
 services:
@@ -14,6 +17,8 @@ services:
             $criticalmassHostname: '%env(CRITICALMASS_HOSTNAME)%'
             $rssAppApiKey: '%env(RSS_APP_API_KEY)%'
             $rssAppApiSecret: '%env(RSS_APP_API_SECRET)%'
+            $scrapeCreatorsApiKey: '%env(SCRAPECREATORS_API_KEY)%'
+            $scrapeCreatorsMinIntervalHours: '%env(int:SCRAPECREATORS_MIN_INTERVAL_HOURS)%'
             $webAdminUsername: '%env(WEB_ADMIN_USERNAME)%'
             $webAdminPasswordHash: '%env(WEB_ADMIN_PASSWORD_HASH)%'
             $mediaDirectory: '%kernel.project_dir%/public/media'
@@ -47,6 +52,9 @@ services:
 
     App\RssApp\RssAppInterface:
         alias: App\RssApp\RssApp
+
+    App\ScrapeCreators\ScrapeCreatorsInterface:
+        alias: App\ScrapeCreators\ScrapeCreators
 
     App\FeedFetcher\FeedFetcherInterface:
         alias: App\FeedFetcher\FeedFetcher
