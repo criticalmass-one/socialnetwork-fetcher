@@ -21,7 +21,8 @@ php bin/console fetch-feed mastodon -c 50              # fetch feeds (actual com
 php bin/console fetch-feed bluesky_profile --count=100 # fetch specific network
 php bin/console feed:list instagram_profile           # list profiles
 php bin/console network:list                          # list registered fetchers
-php bin/console app:fetch-scheduled                   # run scheduled fetches (cron-based, per-network lock skips networks still running)
+php bin/console app:fetch-scheduled                   # run scheduled fetches (cron-based, per-network lock skips networks still running; per-profile rhythm via fetchMode)
+php bin/console fetch-feed instagram_profile --ignore-schedule  # also fetch profiles whose own rhythm is not due yet
 php bin/console app:import-profiles                   # import profiles from criticalmass.in API
 php bin/console app:import-items -v                   # import items from criticalmass.in API
 php bin/console app:import-items --network=twitter    # import only one network
@@ -89,7 +90,7 @@ Network fetchers are auto-discovered: any class implementing `NetworkFeedFetcher
 
 ### Entities
 
-- **Profile** — Social network profile: `id`, `identifier` (URL), `title` (optional display name), `network` (FK), `autoFetch`, `fetchSource`, `savePhotos`, `saveVideos`, `transcribeVideos`, `additionalData` (JSON), `deleted`/`deletedAt` (soft delete). `getDisplayName()` returns `title` if set, otherwise `identifier`.
+- **Profile** — Social network profile: `id`, `identifier` (URL), `title` (optional display name), `network` (FK), `autoFetch`, `fetchMode`/`fetchIntervalHours` (per-profile rhythm), `fetchSource`, `savePhotos`, `saveVideos`, `transcribeVideos`, `additionalData` (JSON), `deleted`/`deletedAt` (soft delete). `getDisplayName()` returns `title` if set, otherwise `identifier`.
 - **Item** — Feed item: `id`, `profile` (FK), `uniqueIdentifier`, `text`, `title`, `dateTime`, `permalink`, `raw`, `hidden`, `deleted`, `photoPaths` (JSON array), `videoPath`, `mediaStatus`, `mediaError`, `transcript` (text), `transcriptStatus`, `transcriptError`. Supports soft-delete, hide toggles, media downloads, and video transcription.
 - **Network** — Social network definition: `id`, `identifier`, `name`, `icon`, `backgroundColor`, `textColor`, `cronExpression`.
 - **Client** — API client: `id`, `name`, `token`, `enabled`, `profiles` (ManyToMany via `client_profile` join table), `createdAt`.
@@ -137,6 +138,21 @@ RSS.app keeps deactivating Instagram feeds, so Instagram and Threads can be read
 - **Instagram paging** (`InstagramScrapeCreatorsFeedFetcher::loadPosts`): after the first page, further pages (`MAX_PAGES` = 4 in total) are only requested while a page holds nothing older than `lastFetchSuccessDateTime` minus one day; the first three posts of page one are ignored for that check because pinned posts can be arbitrarily old. A profile without a previous success gets one page. In prod data (60 days to 11/2026) a day with more than twelve posts per profile occurred four times, so the extra credits are rare. A failing further page keeps the earlier pages and is only logged.
 - **`PostConverter`** — builds the item. The permalink deliberately has the exact form RSS.app stored (`https://www.instagram.com/p/<code>` without trailing slash, also for reels; `https://threads.net/@<name>/post/<code>`), because the persister dedupes on `uniqueIdentifier` — changing the form would duplicate every item of a switched profile. `raw` is a compact summary with `provider: scrapecreators` and `media[]` (direct CDN URLs, largest version each).
 - **Media**: `MediaUrlExtractor` recognises that payload (`hasDirectMedia()`), returns the picture URLs / the video file URL, and `MediaDownloadService` skips the yt-dlp photo extraction for such items. The server can load these CDN URLs although Instagram itself blocks it. The URLs expire; every fetch rewrites `raw`, so a later retry uses fresh ones.
+
+### Per-Profile Fetch Rhythm
+
+`app:fetch-scheduled` still triggers per network cron; **`FetchScheduler`** (`src/FeedFetcher/`) then filters which of the network's profiles are due (`FeedFetcher::fetch()`, skipped with `FetchInfo::setIgnoreSchedule(true)` / `fetch-feed --ignore-schedule`).
+
+- `Profile.fetchMode`: `null` = every network run (old behaviour), `smart` = interval from posting frequency (window ÷ item count, clamped to min/max hours; counted via `ItemRepository::countByProfileIdsSince`, one grouped query per run), `interval` = every `fetchIntervalHours` (1–720, required for that mode).
+- **Smart bounds are admin settings** (`/settings`, `SettingsController`/`SettingsType`): min hours, max hours, window days (default 3/72/60). Stored in table `app_setting` (entity `Setting`, name ⇒ value) and read through **`AppSettings`** (`src/Settings/`); unsaved values fall back to `SMART_FETCH_MIN_HOURS`/`SMART_FETCH_MAX_HOURS` and 60 days. `AppSettings` also holds the ScrapeCreators price per 1,000 credits (default 1.88 $).
+- Due = last attempt (success **or** failure) + interval − 15 min slack (keeps the profile in its cron slot). Never attempted = due.
+- For ScrapeCreators profiles with a `fetchMode`, `ScrapeCreators\Fetcher::isDue()` steps aside — the rhythm replaces `SCRAPECREATORS_MIN_INTERVAL_HOURS`. **Credit trap:** `smart` can fetch an active ScrapeCreators profile every 3 h (8 credits/day).
+- The manual "fetch now" button bypasses `FeedFetcher` and is never held back. Form fields "Abrufrhythmus"/"Intervall (Stunden)"; the profile page shows effective interval and next due time. API: `fetchMode`/`fetchIntervalHours` in `profile:read`/`profile:write`.
+
+### ScrapeCreators Usage & Cost
+
+- Every API request is recorded in `scrape_creators_request` (entity `ScrapeCreatorsRequest`) by **`ScrapeCreatorsUsageRecorder`** — a plain DBAL insert from `ScrapeCreators::request()`, independent of the fetch run's EntityManager, errors only logged. `credits` = 1 for success, 0 for failures (not charged). The free `/v1/account/credit-balance` call (`getCreditBalance()`) is not recorded.
+- Admin page `/scrapecreators` (`ScrapeCreatorsController`, **`UsageOverview`**): live balance (+ days it lasts), credits/cost per period, per day (30 days), top handles, and a projection of credits/day from the current profile rhythms (default mode = `SCRAPECREATORS_MIN_INTERVAL_HOURS`). Cost = credits × the price setting. Only requests since this table exists are counted.
 
 ### Changing a Profile Identifier
 
