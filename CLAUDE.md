@@ -234,7 +234,7 @@ Custom `App\Serializer\Serializer` (not Symfony's framework serializer). Uses `N
 - `POST /api/profiles/{id}/download-media` and `POST /api/items/{id}/download-media`: queue media (re)download (202, client-scoped, drained by `app:download-media --pending`)
 - `POST /api/profiles/{id}/transcribe` and `POST /api/items/{id}/transcribe`: queue video (re)transcription (202, client-scoped, require `transcribeVideos`, drained by `app:transcribe --pending`)
 - Groups: full CRUD `GET/POST/PUT/PATCH/DELETE /api/groups[/{id}]` (writes via `ClientScopedGroupProcessor`, GET scoped by `ClientScopedGroupExtension`). Membership convenience routes `POST /api/groups/{id}/profiles` + `DELETE /api/groups/{id}/profiles/{profileId}` in `GroupMembershipController`. Combined feed `GET /api/groups/{groupId}/items` via `GroupItemsProvider` (filters since/until/network, excludes hidden/deleted), plus RSS at `GET /api/feeds/groups/{id}.rss`. Public-page settings (incl. write-only `publicPassword`, computed `publicUrl`) are read/written on the same resource — see "Public Group Page". Referenced profiles must belong to the client (400); foreign groups 404.
-- Networks: public read access
+- Networks: read access for every client (`GET` with any valid token; without a token `/api/networks` answers 401 like the rest of `/api`). Writes are not restricted to admins until #147 is merged.
 - Collection filters are declared as `parameters: [... => new QueryParameter(filter: ...)]` on the main `GetCollection` of `Item`/`Profile`/`Group` (the legacy `#[ApiFilter]` attribute is deprecated since API Platform 4.4). Relation filters (`profile`, `profile.network`, `network`, `profiles`) use `App\Doctrine\Filter\IriOrIdFilter`, which accepts an IRI or a plain numeric id.
 - OpenAPI docs at `/api/docs`
 
@@ -471,11 +471,14 @@ symfony server:start -d                       # https://127.0.0.1:8000
 
 | PR / Zweig | Inhalt | Stand |
 |---|---|---|
-| #130 | Absturz von `app:import-profiles` bei ID-Kollision | gemergt 09.12., **nicht deployt** |
-| #147 `security/audit-port-2026-12` | Sicherheitsfixes aus dem August-Audit (u. a. Schreiben über Client-Grenzen, SSRF) auf `main` portiert | offen |
-| #132 `fix/security-audit-2026-08` | ursprünglicher Audit-PR | offen, durch #147 vermutlich überholt; schließen nur nach Rückfrage |
+| #130 | Absturz von `app:import-profiles` bei ID-Kollision | gemergt 09.12., deployt 11.12. |
+| #147 `security/audit-port-2026-12` | Sicherheitsfixes aus dem August-Audit (u. a. Schreiben über Client-Grenzen, SSRF) auf `main` portiert | offen; vor dem Merge `bin/phpunit`, vor dem Deploy prüfen, dass die Server-`.env.local` alle Geheimnisse selbst setzt |
+| #132 `fix/security-audit-2026-08` | ursprünglicher Audit-PR | am 11.12. geschlossen, ersetzt durch #147; Zweig besteht weiter |
 | #146 | Gruppenname leer/doppelt als Formularfehler statt 500 | offen |
 | #107 | Punkte in Instagram-Benutzernamen erlauben | offen |
 | #96 | Gruppenverwaltung: 500er, durchsuchbarer Profil-Picker | offen |
 | `fix/client-login-target-path` | Anmelde-Rücksprung auf den Gruppenbereich begrenzen | nur lokal, kein PR |
 | `feature/decouple-profile-id-from-criticalmass` | echte Auto-ID für Profile | nur lokal, ungetestet |
+
+**Zu rotieren** (stehen in der Git-History der `.env`): `APP_SECRET` (macht Remember-me, Sitzungen und signierte
+`/p/…/go`-Links ungültig), RSS.app-Key und -Secret, Admin-Passworthash. Dazu das DB-Passwort der Produktion.
