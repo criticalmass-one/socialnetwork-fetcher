@@ -33,4 +33,11 @@ interface ScrapeCreatorsInterface
      * @throws ScrapeCreatorsException
      */
     public function getThreadsPosts(string $handle): array;
+
+    /**
+     * Credits left on the account. The request itself is free.
+     *
+     * @throws ScrapeCreatorsException
+     */
+    public function getCreditBalance(): int;
 }

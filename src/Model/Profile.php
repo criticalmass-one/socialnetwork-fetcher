@@ -18,6 +18,8 @@ class Profile
     protected ?string $additionalData = null;
     protected ?string $rssAppFeedId = null;
     protected ?string $fetchProvider = null;
+    protected ?string $fetchMode = null;
+    protected ?int $fetchIntervalHours = null;
 
     public function getId(): ?int
     {
@@ -194,6 +196,30 @@ class Profile
     public function setFetchProvider(?string $fetchProvider): self
     {
         $this->fetchProvider = $fetchProvider ?: null;
+
+        return $this;
+    }
+
+    public function getFetchMode(): ?string
+    {
+        return $this->fetchMode;
+    }
+
+    public function setFetchMode(?string $fetchMode): self
+    {
+        $this->fetchMode = $fetchMode ?: null;
+
+        return $this;
+    }
+
+    public function getFetchIntervalHours(): ?int
+    {
+        return $this->fetchIntervalHours;
+    }
+
+    public function setFetchIntervalHours(?int $fetchIntervalHours): self
+    {
+        $this->fetchIntervalHours = $fetchIntervalHours;
 
         return $this;
     }

@@ -67,6 +67,31 @@
                             <td>{{ profile.fetchProvider == 'scrapecreators' ? 'ScrapeCreators' : 'Standard des Netzwerks' }}</td>
                         </tr>
                         <tr>
+                            <th>Abrufrhythmus</th>
+                            <td>
+                                {% set interval = fetchSchedule.intervalMinutes %}
+                                {% set intervalLabel = interval is null ? null : (interval % 60 == 0 ? (interval // 60) ~ ' h' : (interval / 60)|number_format(1, ',') ~ ' h') %}
+                                {% if profile.fetchMode == 'smart' %}
+                                    Intelligent: alle {{ intervalLabel }}
+                                    <small class="text-muted">({{ fetchSchedule.recentItemCount }} Beiträge in {{ fetchSchedule.windowDays }} Tagen)</small>
+                                {% elseif profile.fetchMode == 'interval' and interval is not null %}
+                                    Festes Intervall: alle {{ intervalLabel }}
+                                {% else %}
+                                    Bei jedem Lauf des Netzwerks
+                                    {% if profile.network.cronExpression %}<small class="text-muted">(<code>{{ profile.network.cronExpression }}</code>)</small>{% endif %}
+                                {% endif %}
+                                {% if interval is not null %}
+                                    <br><small class="text-muted">
+                                        {% if fetchSchedule.nextDue %}
+                                            Nächster Abruf frühestens {{ fetchSchedule.nextDue|date('d.m.Y H:i') }}
+                                        {% else %}
+                                            Beim nächsten Lauf fällig
+                                        {% endif %}
+                                    </small>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        <tr>
                             <th>Quelltext laden</th>
                             <td>
                                 {% include '_partials/_profile_toggle.html.twig' with { profile: profile, field: 'fetchSource', state: profile.fetchSource } %}

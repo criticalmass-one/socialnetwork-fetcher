@@ -53,6 +53,17 @@ class FetcherTest extends TestCase
         ));
     }
 
+    public function testProfileWithOwnRhythmIsLeftToTheScheduler(): void
+    {
+        $fetcher = new InstagramScrapeCreatorsFeedFetcher(new NullLogger(), $this->createStub(ScrapeCreatorsInterface::class), 24);
+
+        // The FetchScheduler already decided it is due; the 24-hour throttle must not veto that.
+        self::assertTrue($fetcher->supports(
+            $this->makeProfile()->setFetchProvider('scrapecreators')->setFetchMode('smart')
+                ->setLastFetchSuccessDateTime(new \DateTimeImmutable('-4 hours'))
+        ));
+    }
+
     public function testIntervalOfZeroDisablesTheThrottle(): void
     {
         $fetcher = new InstagramScrapeCreatorsFeedFetcher(new NullLogger(), $this->createStub(ScrapeCreatorsInterface::class), 0);
