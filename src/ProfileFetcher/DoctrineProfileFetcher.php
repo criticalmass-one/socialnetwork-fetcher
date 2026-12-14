@@ -74,6 +74,8 @@ class DoctrineProfileFetcher implements ProfileFetcherInterface
 
         $model->setRssAppFeedId($entity->getRssAppFeedId());
         $model->setFetchProvider($entity->getFetchProvider());
+        $model->setFetchMode($entity->getFetchMode());
+        $model->setFetchIntervalHours($entity->getFetchIntervalHours());
 
         return $model;
     }

@@ -17,6 +17,9 @@ use Psr\Log\LoggerInterface;
  * A profile is therefore only taken again once its last attempt is older than
  * the minimum interval; in between no fetcher supports it and the run skips it.
  * A manual fetch passes a profile without fetch dates and is never held back.
+ *
+ * A profile with its own rhythm (fetchMode smart or interval) is left to the
+ * FetchScheduler, which already decided that it is due.
  */
 abstract class Fetcher extends AbstractNetworkFeedFetcher
 {
@@ -37,6 +40,10 @@ abstract class Fetcher extends AbstractNetworkFeedFetcher
 
     private function isDue(Profile $profile): bool
     {
+        if ($profile->getFetchMode() !== null) {
+            return true;
+        }
+
         $lastAttempt = max($profile->getLastFetchSuccessDateTime(), $profile->getLastFetchFailureDateTime());
 
         if ($lastAttempt === null || $this->scrapeCreatorsMinIntervalHours <= 0) {

@@ -9,6 +9,7 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\CallbackTransformer;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
+use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -53,6 +54,22 @@ class ProfileType extends AbstractType
                 'placeholder' => 'Standard des Netzwerks (RSS.app)',
                 'choices' => ['ScrapeCreators' => Profile::FETCH_PROVIDER_SCRAPECREATORS],
                 'help' => 'ScrapeCreators gibt es für Instagram und Threads.',
+            ])
+            ->add('fetchMode', ChoiceType::class, [
+                'label' => 'Abrufrhythmus',
+                'required' => false,
+                'placeholder' => 'Bei jedem Lauf des Netzwerks',
+                'choices' => [
+                    'Intelligent (nach Posting-Häufigkeit)' => Profile::FETCH_MODE_SMART,
+                    'Festes Intervall' => Profile::FETCH_MODE_INTERVAL,
+                ],
+                'help' => 'Intelligent: Wer oft postet, wird oft abgerufen, stille Profile selten (Grundlage: Beiträge der letzten 60 Tage).',
+            ])
+            ->add('fetchIntervalHours', IntegerType::class, [
+                'label' => 'Intervall (Stunden)',
+                'required' => false,
+                'attr' => ['min' => 1, 'max' => Profile::FETCH_INTERVAL_MAX_HOURS],
+                'help' => 'Nur für „Festes Intervall“, z. B. 24 für einmal am Tag.',
             ])
             ->add('savePhotos', CheckboxType::class, [
                 'label' => 'Fotos speichern',

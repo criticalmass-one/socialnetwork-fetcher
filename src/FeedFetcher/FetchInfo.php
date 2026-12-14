@@ -20,6 +20,21 @@ class FetchInfo
 
     protected int $count = 20;
 
+    protected bool $ignoreSchedule = false;
+
+    public function isIgnoreSchedule(): bool
+    {
+        return $this->ignoreSchedule;
+    }
+
+    /** Fetch profiles with their own rhythm (fetchMode) even if they are not due. */
+    public function setIgnoreSchedule(bool $ignoreSchedule): FetchInfo
+    {
+        $this->ignoreSchedule = $ignoreSchedule;
+
+        return $this;
+    }
+
     public function hasNetworkList(): bool
     {
         return 0 !== count($this->networkList);

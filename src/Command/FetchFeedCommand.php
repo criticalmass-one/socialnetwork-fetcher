@@ -32,7 +32,8 @@ class FetchFeedCommand extends Command
             ->addOption('fromDateTime', 'f', InputOption::VALUE_REQUIRED)
             ->addOption('untilDateTime', 'u', InputOption::VALUE_REQUIRED)
             ->addOption('includeOldItems', 'i', InputOption::VALUE_NONE)
-            ->addOption('count', 'c', InputOption::VALUE_REQUIRED);
+            ->addOption('count', 'c', InputOption::VALUE_REQUIRED)
+            ->addOption('ignore-schedule', null, InputOption::VALUE_NONE, 'Auch Profile mit eigenem Abrufrhythmus abrufen, die noch nicht fällig sind');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -46,6 +47,8 @@ class FetchFeedCommand extends Command
                 $fetchInfo->addNetwork($networkIdentifier);
             }
         }
+
+        $fetchInfo->setIgnoreSchedule((bool) $input->getOption('ignore-schedule'));
 
         if ($input->getOption('count')) {
             $fetchInfo->setCount((int)$input->getOption('count'));

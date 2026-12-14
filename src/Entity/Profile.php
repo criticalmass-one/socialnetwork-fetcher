@@ -109,6 +109,17 @@ class Profile
     /** Values of fetchProvider besides null (= the network's default, RSS.app). */
     public const FETCH_PROVIDERS = [self::FETCH_PROVIDER_SCRAPECREATORS];
 
+    /** Fetch as often as the profile posts (see FetchScheduler). */
+    public const FETCH_MODE_SMART = 'smart';
+
+    /** Fetch at a fixed interval, fetchIntervalHours. */
+    public const FETCH_MODE_INTERVAL = 'interval';
+
+    /** Values of fetchMode besides null (= every run of the network's cron). */
+    public const FETCH_MODES = [self::FETCH_MODE_SMART, self::FETCH_MODE_INTERVAL];
+
+    public const FETCH_INTERVAL_MAX_HOURS = 720;
+
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[Groups(['profile:read', 'item:read'])]
@@ -192,6 +203,18 @@ class Profile
     #[ApiProperty(description: 'Which service fetches this profile. `null` is the network default (RSS.app for Instagram, Threads, Facebook and Twitter); `scrapecreators` reads Instagram and Threads profiles through the ScrapeCreators API instead.', example: 'scrapecreators')]
     #[Assert\Choice(choices: self::FETCH_PROVIDERS, message: 'Unbekannter Abrufdienst.')]
     private ?string $fetchProvider = null;
+
+    #[ORM\Column(type: 'string', length: 16, nullable: true)]
+    #[Groups(['profile:read', 'profile:write'])]
+    #[ApiProperty(description: 'How often scheduled runs fetch this profile. `null` fetches on every run of the network\'s cron expression; `smart` derives the interval from how often the profile posted in the last 60 days (frequent posters more often, quiet ones rarely); `interval` fetches every `fetchIntervalHours` hours. Manual fetches ignore this.', example: 'smart')]
+    #[Assert\Choice(choices: self::FETCH_MODES, message: 'Unbekannter Abrufrhythmus.')]
+    private ?string $fetchMode = null;
+
+    #[ORM\Column(type: 'integer', nullable: true)]
+    #[Groups(['profile:read', 'profile:write'])]
+    #[ApiProperty(description: 'Hours between two scheduled fetches when `fetchMode` is `interval` (1–720). Ignored for the other modes.', example: 24)]
+    #[Assert\Range(min: 1, max: self::FETCH_INTERVAL_MAX_HOURS, notInRangeMessage: 'Das Intervall muss zwischen {{ min }} und {{ max }} Stunden liegen.')]
+    private ?int $fetchIntervalHours = null;
 
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     #[Groups(['profile:read', 'profile:write'])]
@@ -374,6 +397,40 @@ class Profile
         $this->fetchProvider = $fetchProvider ?: null;
 
         return $this;
+    }
+
+    public function getFetchMode(): ?string
+    {
+        return $this->fetchMode;
+    }
+
+    public function setFetchMode(?string $fetchMode): self
+    {
+        $this->fetchMode = $fetchMode ?: null;
+
+        return $this;
+    }
+
+    public function getFetchIntervalHours(): ?int
+    {
+        return $this->fetchIntervalHours;
+    }
+
+    public function setFetchIntervalHours(?int $fetchIntervalHours): self
+    {
+        $this->fetchIntervalHours = $fetchIntervalHours;
+
+        return $this;
+    }
+
+    #[Assert\Callback]
+    public function validateFetchInterval(\Symfony\Component\Validator\Context\ExecutionContextInterface $context): void
+    {
+        if ($this->fetchMode === self::FETCH_MODE_INTERVAL && $this->fetchIntervalHours === null) {
+            $context->buildViolation('Für den festen Rhythmus bitte ein Intervall in Stunden angeben.')
+                ->atPath('fetchIntervalHours')
+                ->addViolation();
+        }
     }
 
     public function getRssAppFeedId(): ?string

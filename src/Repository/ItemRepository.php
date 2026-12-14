@@ -264,6 +264,37 @@ class ItemRepository extends ServiceEntityRepository
     }
 
     /**
+     * Items per profile dated at or after $since (hidden and deleted ones count
+     * too: they still show the account was active).
+     *
+     * @param list<int> $profileIds
+     * @return array<int, int> map of profile id => item count (missing keys mean zero)
+     */
+    public function countByProfileIdsSince(array $profileIds, \DateTimeImmutable $since): array
+    {
+        if ($profileIds === []) {
+            return [];
+        }
+
+        $rows = $this->createQueryBuilder('i')
+            ->select('IDENTITY(i.profile) AS profileId, COUNT(i.id) AS itemCount')
+            ->where('i.profile IN (:profileIds)')
+            ->andWhere('i.dateTime >= :since')
+            ->setParameter('profileIds', $profileIds)
+            ->setParameter('since', $since)
+            ->groupBy('i.profile')
+            ->getQuery()
+            ->getArrayResult();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[(int) $row['profileId']] = (int) $row['itemCount'];
+        }
+
+        return $counts;
+    }
+
+    /**
      * @return array<string, int>
      */
     public function countByNetworkSince(\App\Entity\Network $network, array $intervals): array

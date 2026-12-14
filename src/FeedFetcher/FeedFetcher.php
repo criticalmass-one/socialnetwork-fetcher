@@ -17,6 +17,7 @@ class FeedFetcher extends AbstractFeedFetcher
     private MediaDownloadService $mediaDownloadService;
     private ProfileRepository $profileRepository;
     private GroupPushNotifier $groupPushNotifier;
+    private FetchScheduler $fetchScheduler;
 
     public function __construct(
         FeedItemPersisterInterface $feedItemPersister,
@@ -26,11 +27,13 @@ class FeedFetcher extends AbstractFeedFetcher
         MediaDownloadService $mediaDownloadService,
         ProfileRepository $profileRepository,
         GroupPushNotifier $groupPushNotifier,
+        FetchScheduler $fetchScheduler,
     ) {
         parent::__construct($feedItemPersister, $profileFetcher, $profilePersister, $sourceFetcher);
         $this->mediaDownloadService = $mediaDownloadService;
         $this->profileRepository = $profileRepository;
         $this->groupPushNotifier = $groupPushNotifier;
+        $this->fetchScheduler = $fetchScheduler;
     }
     protected function getFeedFetcherForProfile(Profile $profile): ?NetworkFeedFetcherInterface
     {
@@ -47,6 +50,12 @@ class FeedFetcher extends AbstractFeedFetcher
     public function fetch(FetchInfo $fetchInfo, callable $callback): FeedFetcherInterface
     {
         $profileList = $this->getProfiles($fetchInfo);
+
+        // Profiles with their own rhythm (smart or fixed interval) only take part
+        // in a run once they are due.
+        if (!$fetchInfo->isIgnoreSchedule()) {
+            $profileList = $this->fetchScheduler->filterDue($profileList, new \DateTimeImmutable());
+        }
 
         /** @var Profile $profile */
         foreach ($profileList as $profile) {
