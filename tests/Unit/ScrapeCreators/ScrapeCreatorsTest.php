@@ -4,6 +4,7 @@ namespace App\Tests\Unit\ScrapeCreators;
 
 use App\ScrapeCreators\ScrapeCreators;
 use App\ScrapeCreators\ScrapeCreatorsException;
+use App\ScrapeCreators\ScrapeCreatorsUsageRecorder;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -91,5 +92,48 @@ class ScrapeCreatorsTest extends TestCase
 
         $this->expectException(ScrapeCreatorsException::class);
         $scrapeCreators->getInstagramPosts('cm_hh');
+    }
+
+    public function testEveryRequestIsRecordedWithItsCredits(): void
+    {
+        $responses = [
+            new MockResponse(json_encode(['items' => []])),
+            new MockResponse(json_encode(['success' => true, 'error' => 'not_found', 'message' => 'Profile is restricted']), ['http_code' => 404]),
+        ];
+        $recorder = $this->createMock(ScrapeCreatorsUsageRecorder::class);
+        $recorder->expects(self::exactly(2))->method('record')->willReturnCallback(
+            static function (string $endpoint, ?string $handle, ?int $status, int $credits, ?string $error = null) use (&$calls): void {
+                $calls[] = [$endpoint, $handle, $status, $credits, $error !== null];
+            },
+        );
+        $calls = [];
+        $api = new ScrapeCreators(new MockHttpClient($responses), 'geheim', $recorder);
+
+        $api->getInstagramPosts('cm_hh');
+        try {
+            $api->getThreadsPosts('privat');
+            self::fail('expected exception');
+        } catch (ScrapeCreatorsException) {
+        }
+
+        self::assertSame([
+            ['/v2/instagram/user/posts', 'cm_hh', 200, 1, false],
+            ['/v1/threads/user/posts', 'privat', 404, 0, true],
+        ], $calls);
+    }
+
+    public function testCreditBalanceIsReadAndNotRecorded(): void
+    {
+        $seen = null;
+        $client = new MockHttpClient(function (string $method, string $url) use (&$seen): MockResponse {
+            $seen = $url;
+
+            return new MockResponse(json_encode(['success' => true, 'creditCount' => 333, 'message' => 'You have 333 credits remaining.']));
+        });
+        $recorder = $this->createMock(ScrapeCreatorsUsageRecorder::class);
+        $recorder->expects(self::never())->method('record');
+
+        self::assertSame(333, (new ScrapeCreators($client, 'geheim', $recorder))->getCreditBalance());
+        self::assertSame('https://api.scrapecreators.com/v1/account/credit-balance', $seen);
     }
 }
