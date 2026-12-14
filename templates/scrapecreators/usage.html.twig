@@ -1,0 +1,210 @@
+{% extends 'base.html.twig' %}
+
+{% macro usd(value) %}{{ value|number_format(2, ',', '.') }} ${% endmacro %}
+{% macro num(value) %}{{ value|number_format(0, ',', '.') }}{% endmacro %}
+
+{% block title %}ScrapeCreators-Verbrauch - Social Network Fetcher{% endblock %}
+
+{% block page_title %}ScrapeCreators-Verbrauch{% endblock %}
+
+{% block topbar_actions %}
+    <a href="{{ path('app_settings') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="fas fa-cog me-1"></i>Einstellungen
+    </a>
+{% endblock %}
+
+{% block body %}
+    {% import _self as f %}
+    {% set month = periods|filter(p => p.label == 'Dieser Monat')|first %}
+    {% set total = periods|last %}
+
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-card-header">
+                    <span class="stat-card-label">Guthaben</span>
+                    <div class="stat-card-icon green"><i class="fas fa-coins"></i></div>
+                </div>
+                <div class="stat-card-value">
+                    {% if balance.credits is not null %}
+                        {{ f.num(balance.credits) }}
+                    {% else %}
+                        –
+                    {% endif %}
+                </div>
+                <small class="text-muted">
+                    {% if not balance.configured %}
+                        Kein API-Schlüssel gesetzt
+                    {% elseif balance.error %}
+                        Abfrage fehlgeschlagen: {{ balance.error }}
+                    {% else %}
+                        Credits übrig (live)
+                        {% if projection.creditsPerDay > 0 %}
+                            · reicht ≈ {{ (balance.credits / projection.creditsPerDay)|round }} Tage
+                        {% endif %}
+                    {% endif %}
+                </small>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-card-header">
+                    <span class="stat-card-label">Verbraucht diesen Monat</span>
+                    <div class="stat-card-icon amber"><i class="fas fa-fire"></i></div>
+                </div>
+                <div class="stat-card-value">{{ f.num(month.credits) }}</div>
+                <small class="text-muted">{{ f.usd(month.cost) }}</small>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-card-header">
+                    <span class="stat-card-label">Verbraucht gesamt</span>
+                    <div class="stat-card-icon purple"><i class="fas fa-receipt"></i></div>
+                </div>
+                <div class="stat-card-value">{{ f.num(total.credits) }}</div>
+                <small class="text-muted">{{ f.usd(total.cost) }} seit Beginn der Aufzeichnung</small>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-card-header">
+                    <span class="stat-card-label">Hochrechnung</span>
+                    <div class="stat-card-icon blue"><i class="fas fa-chart-line"></i></div>
+                </div>
+                <div class="stat-card-value">{{ projection.creditsPerDay|number_format(projection.creditsPerDay < 10 ? 1 : 0, ',', '.') }}<small class="fs-6 text-muted"> / Tag</small></div>
+                <small class="text-muted">≈ {{ f.usd(projection.costPerMonth) }} im Monat mit den aktuellen Einstellungen</small>
+            </div>
+        </div>
+    </div>
+
+    <div class="data-card mb-4">
+        <div class="data-card-header">Verbrauch nach Zeitraum</div>
+        <div class="data-card-body p-0">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Zeitraum</th>
+                        <th class="text-end">Credits</th>
+                        <th class="text-end">Kosten</th>
+                        <th class="text-end">Anfragen</th>
+                        <th class="text-end" title="Fehlgeschlagene Anfragen kosten nichts">Fehler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for period in periods %}
+                        <tr>
+                            <td>{{ period.label }}</td>
+                            <td class="text-end">{{ f.num(period.credits) }}</td>
+                            <td class="text-end">{{ f.usd(period.cost) }}</td>
+                            <td class="text-end">{{ f.num(period.requests) }}</td>
+                            <td class="text-end">{{ f.num(period.failed) }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="data-card-body border-top">
+            <small class="text-muted">
+                Gerechnet mit {{ pricePer1000|number_format(2, ',', '.') }} $ pro 1.000 Credits (änderbar in den
+                <a href="{{ path('app_settings') }}">Einstellungen</a>). Fehlgeschlagene Anfragen kosten nichts.
+                Gezählt wird erst seit Einführung der Aufzeichnung; frühere Abrufe fehlen.
+            </small>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-7">
+            <div class="data-card mb-4">
+                <div class="data-card-header">Hochrechnung nach Abrufrhythmus</div>
+                <div class="data-card-body p-0">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Rhythmus</th>
+                                <th class="text-end">Profile</th>
+                                <th class="text-end">Credits / Tag</th>
+                                <th class="text-end">Kosten / Monat</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% set modeLabels = { default: 'Standard (ScrapeCreators-Bremse)', smart: 'Intelligent', interval: 'Festes Intervall' } %}
+                            {% for mode, row in projection.byMode %}
+                                <tr>
+                                    <td>{{ modeLabels[mode] ?? mode }}</td>
+                                    <td class="text-end">{{ row.profiles }}</td>
+                                    <td class="text-end">{{ row.creditsPerDay|number_format(1, ',', '.') }}</td>
+                                    <td class="text-end">{{ f.usd(row.creditsPerDay * 30 * pricePer1000 / 1000) }}</td>
+                                </tr>
+                            {% else %}
+                                <tr><td colspan="4" class="text-muted">Kein aktives Profil nutzt ScrapeCreators.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="data-card-body border-top">
+                    <small class="text-muted">Ein Credit pro geplantem Abruf; zusätzliche Instagram-Seiten (selten) sind nicht eingerechnet.</small>
+                </div>
+            </div>
+
+            <div class="data-card mb-4">
+                <div class="data-card-header">Meiste Credits (letzte 30 Tage)</div>
+                <div class="data-card-body p-0">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Konto</th>
+                                <th class="text-end">Credits</th>
+                                <th class="text-end">Kosten</th>
+                                <th class="text-end">Anfragen</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in topHandles %}
+                                <tr>
+                                    <td>{{ row.handle ?? '–' }}</td>
+                                    <td class="text-end">{{ f.num(row.credits) }}</td>
+                                    <td class="text-end">{{ f.usd(row.cost) }}</td>
+                                    <td class="text-end">{{ f.num(row.requests) }}</td>
+                                </tr>
+                            {% else %}
+                                <tr><td colspan="4" class="text-muted">Noch keine Anfragen aufgezeichnet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="data-card mb-4">
+                <div class="data-card-header">Credits pro Tag (30 Tage)</div>
+                <div class="data-card-body p-0">
+                    {% set maxCredits = max(daily|map(d => d.credits)|merge([1])) %}
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Tag</th>
+                                <th class="text-end">Credits</th>
+                                <th class="text-end">Kosten</th>
+                                <th style="width: 35%;"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for day in daily %}
+                                <tr>
+                                    <td>{{ ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][day.date|date('w')] }} {{ day.date|date('d.m.') }}</td>
+                                    <td class="text-end">{{ f.num(day.credits) }}</td>
+                                    <td class="text-end">{{ f.usd(day.cost) }}</td>
+                                    <td>
+                                        <div style="height: 8px; border-radius: 4px; background: var(--accent); width: {{ (day.credits / maxCredits * 100)|round }}%;"></div>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

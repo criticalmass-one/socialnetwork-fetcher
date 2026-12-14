@@ -1,0 +1,43 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Einstellungen - Social Network Fetcher{% endblock %}
+
+{% block page_title %}Einstellungen{% endblock %}
+
+{% block body %}
+    {{ form_start(form) }}
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="data-card mb-4">
+                <div class="data-card-header">Intelligenter Abruf</div>
+                <div class="data-card-body">
+                    <p class="text-muted">
+                        Gilt für Profile mit dem Abrufrhythmus „Intelligent“. Abstand zwischen zwei Abrufen =
+                        Betrachtungszeitraum ÷ Zahl der Beiträge in diesem Zeitraum, begrenzt auf Mindest- und
+                        Höchstintervall. Beispiel bei 60 Tagen: 60 Beiträge → täglich, 120 → alle 12 Stunden,
+                        keine Beiträge → Höchstintervall.
+                    </p>
+                    <div class="row">
+                        <div class="col-md-4">{{ form_row(form.smartFetchMinHours) }}</div>
+                        <div class="col-md-4">{{ form_row(form.smartFetchMaxHours) }}</div>
+                        <div class="col-md-4">{{ form_row(form.smartFetchWindowDays) }}</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="data-card mb-4">
+                <div class="data-card-header">Kosten</div>
+                <div class="data-card-body">
+                    {{ form_row(form.scrapeCreatorsPricePer1000) }}
+                </div>
+                <div class="data-card-body border-top">
+                    <button type="submit" class="btn-primary-custom">
+                        <i class="fas fa-save me-1"></i>Speichern
+                    </button>
+                    <a href="{{ path('app_scrapecreators_usage') }}" class="btn btn-secondary">Zum ScrapeCreators-Verbrauch</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {{ form_end(form) }}
+{% endblock %}
