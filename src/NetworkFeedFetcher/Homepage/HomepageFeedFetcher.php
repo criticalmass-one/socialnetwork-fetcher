@@ -14,6 +14,7 @@ class HomepageFeedFetcher extends AbstractNetworkFeedFetcher
     public function __construct(
         LoggerInterface $logger,
         private readonly EntryConverter $entryConverter,
+        private readonly FeedReaderHttpClient $feedReaderHttpClient,
     ) {
         parent::__construct($logger);
     }
@@ -32,6 +33,8 @@ class HomepageFeedFetcher extends AbstractNetworkFeedFetcher
     protected function fetchFeed(Profile $profile): array
     {
         $feedItemList = [];
+
+        Reader::setHttpClient($this->feedReaderHttpClient);
 
         $feedLink = FeedUriDetector::findFeedLink($profile);
 
