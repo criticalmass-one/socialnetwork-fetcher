@@ -58,6 +58,14 @@
                 <span class="nav-icon"><i class="fas fa-id-badge"></i></span>
                 Clients
             </a></li>
+            <li><a href="{{ path('app_scrapecreators_usage') }}" class="{% if app.request.attributes.get('_route') starts with 'app_scrapecreators' %}active{% endif %}">
+                <span class="nav-icon"><i class="fas fa-coins"></i></span>
+                ScrapeCreators
+            </a></li>
+            <li><a href="{{ path('app_settings') }}" class="{% if app.request.attributes.get('_route') starts with 'app_settings' %}active{% endif %}">
+                <span class="nav-icon"><i class="fas fa-cog"></i></span>
+                Einstellungen
+            </a></li>
         {% endif %}
     </ul>
 

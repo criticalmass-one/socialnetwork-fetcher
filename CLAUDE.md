@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Symfony 8 application that fetches social media feeds from various networks (Mastodon, Bluesky, Instagram, Facebook, Threads, Homepage/RSS). Supports multi-tenancy: API clients authenticate via Bearer token and see only their linked profiles. Console commands for feed fetching, Web-UI for administration, REST API (API Platform) for client access.
+Symfony 8.2 application (PHP 8.5) that fetches social media feeds from various networks (Mastodon, Bluesky, Instagram, Facebook, Threads, Twitter, TikTok, Homepage/RSS). Supports multi-tenancy: API clients authenticate via Bearer token and see only their linked profiles. Console commands for feed fetching, Web-UI for administration, REST API (API Platform) for client access.
 
 Can run in two modes:
 - **Upstream mode**: Fetches profiles from and pushes items to the criticalmass.in API
-- **Standalone mode**: Imports data from criticalmass.in into a local PostgreSQL database, served via Web-UI and REST API
+- **Standalone mode**: Imports data from criticalmass.in into a local database, served via Web-UI and REST API. **This is how production runs** (feeds.maltehuebner.dev); criticalmass.in no longer stores feed items itself but reads them live from this app's API.
 
 ## Commands
 
@@ -21,7 +21,8 @@ php bin/console fetch-feed mastodon -c 50              # fetch feeds (actual com
 php bin/console fetch-feed bluesky_profile --count=100 # fetch specific network
 php bin/console feed:list instagram_profile           # list profiles
 php bin/console network:list                          # list registered fetchers
-php bin/console app:fetch-scheduled                   # run scheduled fetches (cron-based, per-network lock skips networks still running)
+php bin/console app:fetch-scheduled                   # run scheduled fetches (cron-based, per-network lock skips networks still running; per-profile rhythm via fetchMode)
+php bin/console fetch-feed instagram_profile --ignore-schedule  # also fetch profiles whose own rhythm is not due yet
 php bin/console app:import-profiles                   # import profiles from criticalmass.in API
 php bin/console app:import-items -v                   # import items from criticalmass.in API
 php bin/console app:import-items --network=twitter    # import only one network
@@ -38,6 +39,9 @@ php bin/console app:rssapp:sync-feed-ids --dry-run    # preview without writing
 php bin/console app:rssapp:sync-feed-ids --network=instagram_profile  # only one network
 php bin/console app:rssapp:sync-feed-ids --force      # re-check profiles with existing feed IDs
 php bin/console app:rssapp:sync-feed-ids -v           # show all profiles including skipped
+php bin/console app:import-rssapp-profiles --dry-run  # match RSS.app feeds to profiles by source URL
+php bin/console app:rssapp:stale-feeds                # RSS.app profiles silent far beyond their usual rhythm
+php bin/console app:rssapp:stale-feeds --fail-on-stale --network=instagram_profile  # exit 1 if any (monitoring)
 
 php bin/console app:download-media                    # download media for all enabled profiles
 php bin/console app:download-media --profile=42       # download for specific profile
@@ -74,7 +78,7 @@ Network fetchers are auto-discovered: any class implementing `NetworkFeedFetcher
 ### Network Fetcher Types
 
 - **Direct API fetchers**: `MastodonFeedFetcher`, `BlueskyFeedFetcher`, `HomepageFeedFetcher` — each extends `AbstractNetworkFeedFetcher` and calls the network's API directly
-- **RSS.app-based fetchers**: `FacebookFeedFetcher`, `InstagramFeedFetcher`, `ThreadFeedFetcher` — extend `RssApp\Fetcher` (abstract), which proxies through RSS.app's API
+- **RSS.app-based fetchers**: `FacebookFeedFetcher`, `InstagramFeedFetcher`, `ThreadFeedFetcher`, `TwitterFeedFetcher`, `TikTokFeedFetcher` — extend `RssApp\Fetcher` (abstract), which proxies through RSS.app's API
 
 - **ScrapeCreators-based fetchers**: `InstagramScrapeCreatorsFeedFetcher`, `ThreadsScrapeCreatorsFeedFetcher` — extend `ScrapeCreators\Fetcher` and read the paid ScrapeCreators API. They share the network identifier with the RSS.app fetcher; which one takes a profile is decided in `supports()` by `Profile.fetchProvider` (`null` = RSS.app, `scrapecreators`). See "ScrapeCreators" below.
 
@@ -86,7 +90,7 @@ Network fetchers are auto-discovered: any class implementing `NetworkFeedFetcher
 
 ### Entities
 
-- **Profile** — Social network profile: `id`, `identifier` (URL), `title` (optional display name), `network` (FK), `autoFetch`, `fetchSource`, `savePhotos`, `saveVideos`, `transcribeVideos`, `additionalData` (JSON), `deleted`/`deletedAt` (soft delete). `getDisplayName()` returns `title` if set, otherwise `identifier`.
+- **Profile** — Social network profile: `id`, `identifier` (URL), `title` (optional display name), `network` (FK), `autoFetch`, `fetchMode`/`fetchIntervalHours` (per-profile rhythm), `fetchSource`, `savePhotos`, `saveVideos`, `transcribeVideos`, `additionalData` (JSON), `deleted`/`deletedAt` (soft delete). `getDisplayName()` returns `title` if set, otherwise `identifier`.
 - **Item** — Feed item: `id`, `profile` (FK), `uniqueIdentifier`, `text`, `title`, `dateTime`, `permalink`, `raw`, `hidden`, `deleted`, `photoPaths` (JSON array), `videoPath`, `mediaStatus`, `mediaError`, `transcript` (text), `transcriptStatus`, `transcriptError`. Supports soft-delete, hide toggles, media downloads, and video transcription.
 - **Network** — Social network definition: `id`, `identifier`, `name`, `icon`, `backgroundColor`, `textColor`, `cronExpression`.
 - **Client** — API client: `id`, `name`, `token`, `enabled`, `profiles` (ManyToMany via `client_profile` join table), `createdAt`.
@@ -159,6 +163,21 @@ RSS.app keeps deactivating Instagram feeds, so Instagram and Threads can be read
 - **Instagram paging** (`InstagramScrapeCreatorsFeedFetcher::loadPosts`): after the first page, further pages (`MAX_PAGES` = 4 in total) are only requested while a page holds nothing older than `lastFetchSuccessDateTime` minus one day; the first three posts of page one are ignored for that check because pinned posts can be arbitrarily old. A profile without a previous success gets one page. In prod data (60 days to 11/2026) a day with more than twelve posts per profile occurred four times, so the extra credits are rare. A failing further page keeps the earlier pages and is only logged.
 - **`PostConverter`** — builds the item. The permalink deliberately has the exact form RSS.app stored (`https://www.instagram.com/p/<code>` without trailing slash, also for reels; `https://threads.net/@<name>/post/<code>`), because the persister dedupes on `uniqueIdentifier` — changing the form would duplicate every item of a switched profile. `raw` is a compact summary with `provider: scrapecreators` and `media[]` (direct CDN URLs, largest version each).
 - **Media**: `MediaUrlExtractor` recognises that payload (`hasDirectMedia()`), returns the picture URLs / the video file URL, and `MediaDownloadService` skips the yt-dlp photo extraction for such items. The server can load these CDN URLs although Instagram itself blocks it. The URLs expire; every fetch rewrites `raw`, so a later retry uses fresh ones.
+
+### Per-Profile Fetch Rhythm
+
+`app:fetch-scheduled` still triggers per network cron; **`FetchScheduler`** (`src/FeedFetcher/`) then filters which of the network's profiles are due (`FeedFetcher::fetch()`, skipped with `FetchInfo::setIgnoreSchedule(true)` / `fetch-feed --ignore-schedule`).
+
+- `Profile.fetchMode`: `null` = every network run (old behaviour), `smart` = interval from posting frequency (window ÷ item count, clamped to min/max hours; counted via `ItemRepository::countByProfileIdsSince`, one grouped query per run), `interval` = every `fetchIntervalHours` (1–720, required for that mode).
+- **Smart bounds are admin settings** (`/settings`, `SettingsController`/`SettingsType`): min hours, max hours, window days (default 3/72/60). Stored in table `app_setting` (entity `Setting`, name ⇒ value) and read through **`AppSettings`** (`src/Settings/`); unsaved values fall back to `SMART_FETCH_MIN_HOURS`/`SMART_FETCH_MAX_HOURS` and 60 days. `AppSettings` also holds the ScrapeCreators price per 1,000 credits (default 1.88 $).
+- Due = last attempt (success **or** failure) + interval − 15 min slack (keeps the profile in its cron slot). Never attempted = due.
+- For ScrapeCreators profiles with a `fetchMode`, `ScrapeCreators\Fetcher::isDue()` steps aside — the rhythm replaces `SCRAPECREATORS_MIN_INTERVAL_HOURS`. **Credit trap:** `smart` can fetch an active ScrapeCreators profile every 3 h (8 credits/day).
+- The manual "fetch now" button bypasses `FeedFetcher` and is never held back. Form fields "Abrufrhythmus"/"Intervall (Stunden)"; the profile page shows effective interval and next due time. API: `fetchMode`/`fetchIntervalHours` in `profile:read`/`profile:write`.
+
+### ScrapeCreators Usage & Cost
+
+- Every API request is recorded in `scrape_creators_request` (entity `ScrapeCreatorsRequest`) by **`ScrapeCreatorsUsageRecorder`** — a plain DBAL insert from `ScrapeCreators::request()`, independent of the fetch run's EntityManager, errors only logged. `credits` = 1 for success, 0 for failures (not charged). The free `/v1/account/credit-balance` call (`getCreditBalance()`) is not recorded.
+- Admin page `/scrapecreators` (`ScrapeCreatorsController`, **`UsageOverview`**): live balance (+ days it lasts), credits/cost per period, per day (30 days), top handles, and a projection of credits/day from the current profile rhythms (default mode = `SCRAPECREATORS_MIN_INTERVAL_HOURS`). Cost = credits × the price setting. Only requests since this table exists are counted.
 
 ### Changing a Profile Identifier
 
@@ -256,7 +275,7 @@ Custom `App\Serializer\Serializer` (not Symfony's framework serializer). Uses `N
 - `POST /api/profiles/{id}/download-media` and `POST /api/items/{id}/download-media`: queue media (re)download (202, client-scoped, drained by `app:download-media --pending`)
 - `POST /api/profiles/{id}/transcribe` and `POST /api/items/{id}/transcribe`: queue video (re)transcription (202, client-scoped, require `transcribeVideos`, drained by `app:transcribe --pending`)
 - Groups: full CRUD `GET/POST/PUT/PATCH/DELETE /api/groups[/{id}]` (writes via `ClientScopedGroupProcessor`, GET scoped by `ClientScopedGroupExtension`). Membership convenience routes `POST /api/groups/{id}/profiles` + `DELETE /api/groups/{id}/profiles/{profileId}` in `GroupMembershipController`. Combined feed `GET /api/groups/{groupId}/items` via `GroupItemsProvider` (filters since/until/network, excludes hidden/deleted), plus RSS at `GET /api/feeds/groups/{id}.rss`. Public-page settings (incl. write-only `publicPassword`, computed `publicUrl`) are read/written on the same resource — see "Public Group Page". Referenced profiles must belong to the client (400); foreign groups 404.
-- Networks: public read access
+- Networks: read access for every client (`GET` with any valid token; without a token `/api/networks` answers 401 like the rest of `/api`). Writes are not restricted to admins until #147 is merged.
 - Collection filters are declared as `parameters: [... => new QueryParameter(filter: ...)]` on the main `GetCollection` of `Item`/`Profile`/`Group` (the legacy `#[ApiFilter]` attribute is deprecated since API Platform 4.4). Relation filters (`profile`, `profile.network`, `network`, `profiles`) use `App\Doctrine\Filter\IriOrIdFilter`, which accepts an IRI or a plain numeric id.
 - OpenAPI docs at `/api/docs`
 
@@ -300,8 +319,207 @@ Key vars in `.env`: `CRITICALMASS_HOSTNAME` (API base URL), `RSS_APP_API_KEY`, `
 
 ## Local Development
 
+See „Lokale Entwicklung“ below — a fresh database can **not** be built with `doctrine:migrations:migrate` alone.
+
+---
+
+# Erkenntnisse aus Entwicklung und Betrieb (Stand 11.12.2026)
+
+Die Abschnitte oben beschreiben den Code. Hier steht, was man nicht aus dem Code ablesen kann: Fallen,
+Entscheidungen und der aktuelle Stand. **Server-Interna wie Pfade, Benutzer, Crontab und Zahlen aus der
+Produktion stehen bewusst nicht hier, weil dieses Repo öffentlich ist.** Sie stehen in der nicht versionierten
+`CLAUDE.local.md` neben dieser Datei.
+
+## Drei Datenbank-Plattformen
+
+| Umgebung | Plattform | Quelle |
+|---|---|---|
+| Produktion | **MariaDB 10.6** (Plesk) | `DATABASE_URL` in der `.env.local` auf dem Server |
+| lokal | PostgreSQL 16 (Docker, `compose.yaml`) | Symfony CLI setzt den Port |
+| Tests | SQLite (`.env.test`) | `var/data_test.db` |
+
+- **Die Produktion läuft auf MariaDB, nicht auf PostgreSQL.** Andere Notizen im Umfeld behaupten Letzteres;
+  das stimmt nicht (am 11.12.2026 am Server nachgesehen).
+- **Migrationen nur über die Schema-API** schreiben (`$schema->createTable()`, `$table->addColumn()`), nicht
+  per `addSql('CREATE TABLE …')`. Nicht erlaubt in rohem SQL, weil es auf MariaDB bricht:
+  `GENERATED BY DEFAULT AS IDENTITY`, `TIMESTAMP(0) WITHOUT TIME ZONE`, `COMMENT ON COLUMN`, `ILIKE`, `::`-Casts.
+- **Es gibt keine Anfangs-Migration.** Das Schema entstand ursprünglich per `doctrine:schema:create`; die erste
+  Migration (`Version20260214120000`) ist schon ein `ALTER`. Auf einer leeren DB scheitert `migrate` mit
+  „relation/table 'profile' does not exist“ (siehe „Lokale Entwicklung“).
+- In der Produktion wurden die Migrationen bis `Version20260316152552` nur per
+  `doctrine:migrations:version --add` registriert, nicht ausgeführt. Seitdem laufen sie normal; Stand 11.12.2026
+  sind 14 von 14 ausgeführt, ohne verwaiste Einträge.
+- **Meldet eine Migration in der Produktion „column already exists“ oder „can't drop column“:** Zuerst den
+  tatsächlichen Zustand über `information_schema` prüfen. Ist die Änderung schon drin, die Migration per
+  `doctrine:migrations:version 'DoctrineMigrations\VersionXXX' --add` als erledigt markieren.
+- **Abfragen portabel halten:** Bei Datumssortierung stehen NULL-Werte auf beiden Plattformen hinten (über ein
+  `HIDDEN`-Feld, siehe `ProfileRepository::findPaginated`). `LIKE` unterscheidet in PostgreSQL Groß- und
+  Kleinschreibung, in MariaDB (Collation) nicht. Ein lokaler Test findet dann also weniger als die Produktion.
+- **DQL-Fehler zeigen Unit-Tests nie**, weil DQL erst vom EntityManager geparst wird. Repository-Methoden
+  brauchen einen `KernelTestCase`.
+
+## Profil-IDs: zugewiesen, nicht generiert
+
+- `Profile.id` ist **zugewiesen**: Importierte Profile behalten ihre criticalmass.in-ID
+  (`app:import-profiles`), alle anderen Anlagewege (Formular, API) nehmen `ProfileRepository::findNextFreeId()`.
+  Die beiden ID-Räume können kollidieren. `app:import-profiles` stürzte deshalb mit `Duplicate entry … for
+  PRIMARY` ab; PR #130 behebt den Absturz.
+- Die saubere Lösung (echte Auto-ID und eine eigene, eindeutige Spalte `criticalmass_id`) liegt auf dem Zweig
+  `feature/decouple-profile-id-from-criticalmass`. Er ist **nur lokal und nicht gepusht**, die Migration
+  `Version20260723120000` ist auf keiner der beiden Plattformen getestet. Das ist nicht dringend: Der API-Anlageweg
+  funktioniert.
+- **Schreibvarianten derselben URL erzeugen Dubletten** (`instagram.com` gegenüber `www.instagram.com`,
+  abschließender Schrägstrich). Ein POST mit der anderen Schreibweise legt ein zweites Profil an und, bei
+  RSS.app-Netzen, einen zweiten Feed. Vor Massenanlagen nach beiden Varianten suchen.
+
+## Clients: Wer nichts verknüpft hat, sieht nichts
+
+- Die API ist **je Client eingeschränkt** (`client_profile`). Fehlt die Verknüpfung, liefert die API eine
+  gültige, aber **leere** Antwort. Der größte Abnehmer, criticalmass.in, fängt Fehler und leere Antworten still ab.
+  Bei „es kommen keine Beiträge an“ deshalb **zuerst die Verknüpfung prüfen** und erst danach den Abruf.
+  So war es 2026: Fast alle Profile existierten, hingen aber nur am Client von `activity`.
+- criticalmass.in verknüpft per `criticalmass:social-network:migrate-to-feeds` (POST je Profil, idempotent).
+  Der Befehl **überspringt Profile, die schon eine `feedsProfileId` tragen**. Fehlt dort nur die Verknüpfung,
+  muss sie hier nachgezogen werden.
+- **Testsuites anderer Apps schreiben in die Produktion:** Die API-Tests von criticalmass.in und activity
+  benutzen einen echten Token. Daher stammen die `test_profile_*`-Profile. Nicht als echte Profile behandeln.
+- Profile und Beiträge werden **nie physisch gelöscht** (Soft-Delete). Das gilt auch für Datenpflege von Hand:
+  deaktivieren (`auto_fetch = 0`, `deleted = 1`), nicht `DELETE`.
+
+## Abrufplanung
+
+- `app:fetch-scheduled` läuft **jede Minute** und prüft je Netzwerk `Network.cronExpression`
+  (`isDue($now)`). Netzwerke **ohne** `cronExpression` werden nie geplant abgerufen (z. B. `facebook_event`,
+  `telegram_chat`, `whatsapp_chat`). Das ist so gewollt, nicht kaputt.
+- **Sperre je Netzwerk** (PR #134, `symfony/lock`, `LOCK_DSN=flock`): Läuft ein Netzwerk noch, wird es in
+  dieser Minute übersprungen. **Die Cron-Zeile nie in ein globales `flock` packen.** Verpasste Minuten
+  holt niemand nach, Instagram und Threads fielen sonst hinter langen Facebook-Läufen aus.
+- Die RSS.app-Netze laufen versetzt alle 15 Minuten: Instagram :00, Facebook-Seiten :05, Threads :10.
+  `facebook_page` ist mit über 1.200 Profilen die größte Last. Bei 429 von RSS.app Facebook zuerst auf stündlich
+  zurückdrehen.
+- `autoFetch = false` wird seit PR #141 auf allen Abrufwegen beachtet.
+- **Zustand richtig lesen:** `lastFetchSuccessDateTime` wird bei jedem Lauf überschrieben. Gesunde Profile tragen
+  also alle den letzten Lauf, ein alter Erfolgsstempel heißt „schlägt seitdem fehl“. Zahlen von vor PR #135
+  (01.11.2026) schönen die Lage: Profile ohne RSS.app-Feed sprangen jeden zweiten Lauf zurück auf „Erfolg“.
+
+## RSS.app
+
+- RSS.app **deaktiviert laufend Feeds**, vor allem bei Instagram. Seit PR #135 ist ein deaktivierter Feed ein
+  Abruffehler. PR #136 erkennt Feeds, die still nichts mehr liefern (`app:rssapp:stale-feeds`). PR #137
+  überspringt Beiträge ohne Datum, statt das ganze Profil scheitern zu lassen. PR #138 cacht die Feed-Liste.
+- Die Feed-ID steht in der eigenen Spalte `rss_app_feed_id` (früher in `additional_data`). Eine alte ID
+  einzutragen hilft nicht: Der Abruf prüft, ob der Feed bei RSS.app noch existiert.
+- **Das Kontingent ist knapp.** Rund 1.400 Profile haben keinen Feed, die meisten bei Facebook. Instagram-Profile
+  lassen sich auch ohne Feed-ID abrufen, wenn sie auf ScrapeCreators umgestellt sind.
+- RSS.app kann einen Feed nicht auf eine neue Adresse umbiegen, daher `IdentifierChanger` (Feed löschen und neu
+  anlegen, siehe oben).
+- Aufräumaktionen werden in `docs/profile-migrations/` protokolliert (Beispiel 24.05.2026: 131 tote Feeds
+  gelöscht, Nachfolgeprofile auf Bluesky/Mastodon angelegt).
+
+## Abschied von RSS.app: ScrapeCreators
+
+Ziel ist, RSS.app ganz zu kündigen. Ersatz für Instagram und Threads ist ScrapeCreators (1 Credit je Abruf,
+47 $ für 25.000 Credits). Umgeschaltet wird **je Profil** über `profile.fetch_provider` (`NULL` = RSS.app,
+`scrapecreators`). **`fetchSource` ist etwas anderes** (Quelltext laden).
+
+1. Fetcher für Instagram und Threads: erledigt (PRs #142–#144).
+2. Probebetrieb: Am 17.11.2026 wurden die 52 Instagram-Profile mit deaktiviertem Feed umgestellt. Erster Lauf:
+   45 erfolgreich, 55 neue Beiträge, 7 Konten gelöscht oder privat (kostet nichts), 46 Credits. Die 24-Stunden-Bremse
+   hält. Stand 11.12.2026 laufen weiterhin genau diese 52 Profile über ScrapeCreators, Threads noch keines.
+3. Alle Instagram- und Threads-Profile umstellen. Das kostet rund 316 Credits am Tag, 25.000 reichen also gut
+   2,5 Monate.
+4. Facebook und Twitter klären. **Facebook** liefert nur 3 Beiträge je Abruf und hatte im Test Lücken (Graz);
+   es bräuchte Blättern per `cursor`, alternativ Apify. **Twitter** liefert keine Retweets; nur noch 4 Profile
+   posten überhaupt (70 Beiträge im halben Jahr, davon 12 Retweets).
+5. RSS.app kündigen.
+
+**Entscheidungen, die beim Nutzer liegen:** bezahltes Paket buchen (die Gratis-Credits waren nach dem ersten
+Lauf praktisch aufgebraucht, danach schlagen die Abrufe fehl), Ablauftermin der RSS.app-Jahreszahlung, und ob
+Retweets wichtig sind.
+
+**Kostenfalle:** Der Netzwerk-Cron läuft alle 15 Minuten. Ohne `SCRAPECREATORS_MIN_INTERVAL_HOURS` (24) wären es
+rund 100 Credits je Profil und Tag. **Vor jeder weiteren Umstellung Credits und Abrufhäufigkeit durchrechnen.**
+Der API-Schlüssel steht nur in der `.env.local` auf dem Server und wird nie ausgegeben.
+
+## Instagram-Medien und Lücken
+
+- **Der Server kann Instagram nicht abrufen.** Instagram antwortet Rechenzentrums-IPs auch mit gültigen Cookies
+  mit 404 bzw. „empty media response“. Keine Zeit mit neuen Versuchen auf dem Server verschwenden. Nur
+  Facebook-Videos laden dort zuverlässig.
+- **Ausnahme ScrapeCreators:** Dessen CDN-Adressen lädt der Server problemlos. Die Adressen verfallen, jeder Abruf
+  schreibt `raw` aber neu.
+- **`yt-dlp` muss auf dem Nightly-Kanal laufen.** Die stabile Fassung hatte einen kaputten Instagram-Extractor.
+  Achtung: Ein wöchentliches `yt-dlp -U` zieht wieder die stabile Fassung. Bricht Instagram erneut, zuerst
+  `yt-dlp --update-to nightly` ausführen.
+- **Lücken von Hand schließen:** Die Chrome-Erweiterung `browser-extension/` lädt einzelne Beiträge über
+  `POST /media-upload` hoch. Für viele Beiträge gibt es den Skill `instagram-browser-fetch`
+  (`.claude/skills/`, **nicht versioniert**, weil `.claude` ignoriert wird). Er liest über den angemeldeten
+  Chrome und lädt hoch. So wurden am 15./16.11.2026 324 Beiträge nachgetragen. Nicht mehr vorhanden sind
+  benjamin_widegreen, cmerfurt, criticalmassnara, kidicalmass.brussels und ladymasacritica; privat sind
+  drb.john und susanne_hastedt.
+
+## Transkription und Push
+
+- Stumme Videos (Bild ohne Tonspur) scheitern mit „ffmpeg audio extraction failed“. Das ist erwartbar und kein
+  Konfigurationsfehler.
+- **Web Push ist fertig gebaut, der Knopf auf der öffentlichen Seite aber bewusst versteckt** (seit 29.07.2026,
+  „da müssen wir noch mal dran“). Zum Wiedereinschalten nur den `push-subscribe`-Block in
+  `templates/public/group.html.twig` zurückholen, das Backend nicht neu bauen.
+
+## Abnehmer der API
+
+- **criticalmass.in** liest die Beiträge live (`FeedsApiClient`) und wärmt seinen Cache alle 30 Minuten per Cron
+  vor. Neue Social-Media-Profile entstehen dort und werden per `migrate-to-feeds` hierher übertragen.
+- **activity** (Aktivitätswert der Städte) liest Beiträge über einen eigenen Client.
+- Weitere Clients, u. a. wahlkampf.app.
+- **Die API ist langsam:** Eine Seite mit 50 Beiträgen braucht 5–10 s, das SQL darunter nur rund 60 ms. Die Zeit
+  geht oberhalb der Datenbank verloren (API Platform und Normalisierung, `raw` im Schnitt 5,4 KB). Das ist offen,
+  criticalmass.in umgeht es mit seinem Cache.
+
+## Lokale Entwicklung
+
 ```bash
-docker compose up -d                                 # start PostgreSQL
-symfony serve -d                                     # start web server
-php bin/console doctrine:migrations:migrate          # run migrations
+docker compose up -d database                 # PostgreSQL, Port vergibt Docker (compose.override.yaml)
+symfony console doctrine:schema:create        # NICHT migrate, siehe „Drei Datenbank-Plattformen“
+symfony console doctrine:migrations:version --add --all --no-interaction
+symfony server:start -d                       # https://127.0.0.1:8000
 ```
+
+- **Immer `symfony console …`, nicht `php bin/console …`**, wenn die DB beteiligt ist. Die Symfony CLI setzt den
+  echten Docker-Port. Die `.env.local` enthält eine veraltete `DATABASE_URL` mit altem Port; **die Zeile bleibt
+  so stehen** (Entscheidung des Nutzers, nicht „aufräumen“).
+- Anmeldung: Benutzer aus `WEB_ADMIN_USERNAME`, Hash in der `.env.local`, neuer Hash per
+  `symfony console security:hash-password`.
+- Test-DB nach Schemaänderungen: `var/data_test.db` löschen, dann
+  `php bin/console doctrine:schema:create --env=test`.
+- Die „Risky“-Warnungen zu Exception-Handlern in der Testsuite sind alt und kein neuer Fehler.
+
+## Deploy
+
+- **Es gibt keine CI.** `bin/phpunit` vor jedem Merge lokal laufen lassen.
+- `deploy.sh` im Projekt nach dem `git pull` (kein Fast-forward-Zwang im Skript; besser `git merge --ff-only`).
+  Das Skript löscht `var/cache/prod`, ruft `composer install --no-dev --classmap-authoritative` auf, migriert,
+  leert und wärmt den Cache, führt `importmap:install` und `asset-map:compile` aus.
+- **Classmap-authoritative:** Neue PHP-Klassen findet die Produktion erst nach einem neuen Autoloader
+  (`composer install` bzw. `dump-autoload --classmap-authoritative`).
+- **Seit Symfony 8.2 ist `asset-map:compile --env=prod` Pflicht**, sonst fehlt Prod das JavaScript. Es gibt kein
+  npm; `importmap:install` entspricht `npm install`.
+- Migrationen vor `cache:clear` ausführen (das Skript tut das). Nach einem Tausch von `vendor/` den PHP-FPM
+  neu laden, sonst kann alter OPcache-Bytecode weiterlaufen.
+- Server, Benutzer, Pfade und Ablauf im Detail: `CLAUDE.local.md`.
+
+## Offene PRs und Zweige (11.12.2026)
+
+| PR / Zweig | Inhalt | Stand |
+|---|---|---|
+| #130 | Absturz von `app:import-profiles` bei ID-Kollision | gemergt 09.12., deployt 11.12. |
+| #147 `security/audit-port-2026-12` | Sicherheitsfixes aus dem August-Audit (u. a. Schreiben über Client-Grenzen, SSRF) auf `main` portiert | offen; vor dem Merge `bin/phpunit`, vor dem Deploy prüfen, dass die Server-`.env.local` alle Geheimnisse selbst setzt |
+| #132 `fix/security-audit-2026-08` | ursprünglicher Audit-PR | am 11.12. geschlossen, ersetzt durch #147; Zweig besteht weiter |
+| #146 | Gruppenname leer/doppelt als Formularfehler statt 500 | offen |
+| #107 | Punkte in Instagram-Benutzernamen erlauben | offen |
+| #96 | Gruppenverwaltung: 500er, durchsuchbarer Profil-Picker | offen |
+| `fix/client-login-target-path` | Anmelde-Rücksprung auf den Gruppenbereich begrenzen | nur lokal, kein PR |
+| `feature/decouple-profile-id-from-criticalmass` | echte Auto-ID für Profile | nur lokal, ungetestet |
+
+**Zu rotieren** (stehen in der Git-History der `.env`): `APP_SECRET` (macht Remember-me, Sitzungen und signierte
+`/p/…/go`-Links ungültig), RSS.app-Key und -Secret, Admin-Passworthash. Dazu das DB-Passwort der Produktion.

@@ -53,6 +53,7 @@ Key environment variables:
 | `RSS_APP_API_SECRET` | RSS.app API secret | — |
 | `SCRAPECREATORS_API_KEY` | ScrapeCreators API key (Instagram and Threads for profiles switched to `fetchProvider=scrapecreators`) | — |
 | `SCRAPECREATORS_MIN_INTERVAL_HOURS` | Minimum hours between two ScrapeCreators fetches of one profile (`0` = none) | `24` |
+| `SMART_FETCH_MIN_HOURS` / `SMART_FETCH_MAX_HOURS` | Bounds of the smart fetch rhythm (`fetchMode=smart`) in hours | `3` / `72` |
 | `WEB_ADMIN_USERNAME` | Web UI admin username | `admin` |
 | `WEB_ADMIN_PASSWORD_HASH` | Bcrypt hash for web login | `$2y$13$changeme` |
 
@@ -107,6 +108,23 @@ php bin/console app:fetch-scheduled
 for that minute, so two runs never fetch the same profiles at once. Other due networks run
 as usual. Do not wrap the cron job in a global `flock` — skipped minutes are not caught up.
 
+#### Per-profile fetch rhythm
+
+The network's cron expression decides when a run happens; each profile's **Abrufrhythmus**
+(`fetchMode`, form field or API) decides whether it takes part:
+
+| `fetchMode` | Behaviour |
+|---|---|
+| `null` (default) | fetched on every run of the network |
+| `smart` | interval = window ÷ number of posts in the window, clamped to a minimum and maximum (default 60 days, 3–72 h). One post a day → daily, a quiet profile → every 3 days. Window, minimum and maximum are set by admins under **Einstellungen** (`/settings`); `SMART_FETCH_MIN_HOURS`/`_MAX_HOURS` are only the defaults |
+| `interval` | every `fetchIntervalHours` hours (1–720) |
+
+The interval is counted from the last attempt, successful or not, with 15 minutes of slack so a
+profile keeps its cron slot. The profile page shows the effective interval and the next due time.
+For ScrapeCreators profiles with their own rhythm, `SCRAPECREATORS_MIN_INTERVAL_HOURS` no longer
+applies — the rhythm replaces it. `fetch-feed --ignore-schedule` and the "fetch now" button ignore
+the rhythm.
+
 Options for `fetch-feed`:
 
 | Option | Short | Description |
@@ -115,6 +133,7 @@ Options for `fetch-feed`:
 | `--fromDateTime` | `-f` | Start date filter |
 | `--untilDateTime` | `-u` | End date filter |
 | `--includeOldItems` | `-i` | Include already fetched items |
+| `--ignore-schedule` | | Also fetch profiles with their own rhythm that are not due yet |
 
 ### Profile & network management
 
@@ -155,7 +174,8 @@ Instagram and Threads profiles can be fetched through the [ScrapeCreators](https
 - Permalinks have the same form RSS.app delivered (`https://www.instagram.com/p/<code>`, `https://threads.net/@<name>/post/<code>`), so a switched profile updates its existing items instead of duplicating them.
 - The stored `raw` payload is a compact summary (`provider`, `code`, `caption`, `owner`, `media[]` with direct picture/video URLs), not Instagram's full JSON. Photos and videos are downloaded straight from those URLs, without `yt-dlp` probing the permalink — this also works from the server, where Instagram itself is blocked. The URLs expire after a while and are refreshed with every fetch.
 - A profile needs no RSS.app feed while it is switched; an existing feed stays untouched.
-- A switched profile is fetched at most once per `SCRAPECREATORS_MIN_INTERVAL_HOURS` (default 24), counted from its last attempt, although the network cron runs every few minutes — otherwise 50 profiles would use about 5,000 credits a day. The "fetch now" button ignores the interval.
+- **Usage & cost:** every request is recorded; the admin page **ScrapeCreators** (`/scrapecreators`) shows the live credit balance, credits and cost per day/period, the busiest accounts, and a projection from the current fetch rhythms. The price per 1,000 credits is set under **Einstellungen**.
+- A switched profile is fetched at most once per `SCRAPECREATORS_MIN_INTERVAL_HOURS` (default 24), counted from its last attempt, although the network cron runs every few minutes — otherwise 50 profiles would use about 5,000 credits a day. The "fetch now" button ignores the interval. A profile with its own fetch rhythm (`fetchMode`, see above) follows that rhythm instead.
 
 ### RSS.app integration
 

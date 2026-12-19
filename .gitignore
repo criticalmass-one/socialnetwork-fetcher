@@ -24,3 +24,6 @@
 /phpunit.xml
 /.phpunit.cache/
 ###< phpunit/phpunit ###
+
+# Lokale Claude-Code-Notizen (Server-Interna, nicht versionieren)
+CLAUDE.local.md

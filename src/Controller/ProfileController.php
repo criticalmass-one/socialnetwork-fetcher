@@ -9,6 +9,7 @@ use App\Entity\Profile;
 use App\Form\ProfileType;
 use App\FeedFetcher\FeedFetcher;
 use App\FeedFetcher\FetchInfo;
+use App\FeedFetcher\FetchScheduler;
 use App\FeedFetcher\FetchResult;
 use App\FeedItemPersister\FeedItemPersisterInterface;
 use App\Model\Profile as ModelProfile;
@@ -165,7 +166,7 @@ class ProfileController extends AbstractController
     }
 
     #[Route('/{id}', name: 'app_profile_show', requirements: ['id' => '\d+'])]
-    public function show(Profile $profile, ItemRepository $itemRepository, GroupRepository $groupRepository): Response
+    public function show(Profile $profile, ItemRepository $itemRepository, GroupRepository $groupRepository, FetchScheduler $fetchScheduler): Response
     {
         $clientScope = $this->clientScope();
         $currentGroups = $groupRepository->findByProfile($profile, $clientScope);
@@ -173,9 +174,19 @@ class ProfileController extends AbstractController
 
         $itemCount = $itemRepository->count(['profile' => $profile]);
 
+        $recentItemCount = $profile->getFetchMode() === Profile::FETCH_MODE_SMART
+            ? $fetchScheduler->recentItemCount($profile, new \DateTimeImmutable())
+            : 0;
+
         return $this->render('profile/show.html.twig', [
             'profile' => $profile,
             'itemCount' => $itemCount,
+            'fetchSchedule' => [
+                'intervalMinutes' => $fetchScheduler->intervalMinutes($profile, $recentItemCount),
+                'nextDue' => $fetchScheduler->nextDue($profile, $recentItemCount),
+                'recentItemCount' => $recentItemCount,
+                'windowDays' => $fetchScheduler->getWindowDays(),
+            ],
             'currentGroups' => $currentGroups,
             'availableGroups' => $availableGroups,
         ]);
