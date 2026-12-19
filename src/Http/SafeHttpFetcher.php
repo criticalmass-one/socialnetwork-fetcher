@@ -33,10 +33,12 @@ class SafeHttpFetcher
     }
 
     /**
+     * @param array<string, string> $headers sent with every hop
+     *
      * @throws UnsafeUrlException     if the URL (or a redirect target) is not fetchable
      * @throws HttpExceptionInterface on transport/HTTP errors
      */
-    public function get(string $url, int $maxBytes = self::DEFAULT_MAX_BYTES): FetchedResource
+    public function get(string $url, int $maxBytes = self::DEFAULT_MAX_BYTES, array $headers = []): FetchedResource
     {
         $currentUrl = $url;
 
@@ -44,6 +46,7 @@ class SafeHttpFetcher
             $target = $this->urlGuard->resolve($currentUrl);
 
             $response = $this->httpClient->request('GET', $currentUrl, [
+                'headers' => $headers,
                 'max_redirects' => 0,
                 'resolve' => $target->resolveOption(),
                 'timeout' => self::TIMEOUT,
@@ -53,10 +56,10 @@ class SafeHttpFetcher
             ]);
 
             $statusCode = $response->getStatusCode();
-            $headers = $response->getHeaders(false);
+            $responseHeaders = $response->getHeaders(false);
 
             if ($statusCode >= 300 && $statusCode < 400) {
-                $location = $headers['location'][0] ?? null;
+                $location = $responseHeaders['location'][0] ?? null;
                 $response->cancel();
 
                 if ($location === null || trim($location) === '') {
@@ -75,7 +78,7 @@ class SafeHttpFetcher
                 url: $currentUrl,
                 statusCode: $statusCode,
                 content: $this->readCapped($response, $maxBytes, $currentUrl),
-                headers: $headers,
+                headers: $responseHeaders,
             );
         }
 

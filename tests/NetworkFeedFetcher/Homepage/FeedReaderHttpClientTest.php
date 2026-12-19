@@ -29,6 +29,17 @@ class FeedReaderHttpClientTest extends TestCase
         $this->assertSame('Accept, Cookie', $response->getHeaderLine('Vary'));
     }
 
+    public function testSendsItsOwnUserAgentOnEveryHop(): void
+    {
+        $redirect = new MockResponse('', ['http_code' => 301, 'response_headers' => ['location' => '/feed.xml']]);
+        $feed = new MockResponse('<rss/>');
+
+        $this->createClient(new MockHttpClient([$redirect, $feed]))->get('https://8.8.8.8/feed');
+
+        $this->assertContains('User-Agent: FeedFetcher/1.0', $redirect->getRequestOptions()['headers']);
+        $this->assertContains('User-Agent: FeedFetcher/1.0', $feed->getRequestOptions()['headers']);
+    }
+
     public function testRefusesARedirectIntoThePrivateNetwork(): void
     {
         $httpClient = new MockHttpClient([

@@ -15,6 +15,9 @@ use Laminas\Feed\Reader\Http\Response;
  */
 class FeedReaderHttpClient implements ClientInterface
 {
+    /** Some sites answer the default User-Agent of the Symfony HttpClient with a 403. */
+    private const string USER_AGENT = 'FeedFetcher/1.0';
+
     public function __construct(
         private readonly SafeHttpFetcher $httpFetcher,
     ) {
@@ -23,7 +26,7 @@ class FeedReaderHttpClient implements ClientInterface
     /** @param string $uri */
     public function get($uri): Response
     {
-        $resource = $this->httpFetcher->get($uri);
+        $resource = $this->httpFetcher->get($uri, headers: ['User-Agent' => self::USER_AGENT]);
 
         return new Response(
             $resource->statusCode,
