@@ -3,6 +3,7 @@
 namespace App\NetworkFeedFetcher\Mastodon;
 
 use App\FeedFetcher\FetchInfo;
+use App\Http\SafeHttpFetcher;
 use App\Model\Profile;
 use App\NetworkFeedFetcher\AbstractNetworkFeedFetcher;
 use App\NetworkFeedFetcher\Mastodon\Model\Account;
@@ -10,13 +11,15 @@ use App\NetworkFeedFetcher\Mastodon\Model\AccountInfo;
 use App\NetworkFeedFetcher\Mastodon\Model\Status;
 use App\Serializer\SerializerInterface;
 use Psr\Log\LoggerInterface;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class MastodonFeedFetcher extends AbstractNetworkFeedFetcher
 {
+    /** JSON from an instance API — a timeline page never gets anywhere near this. */
+    private const MAX_BYTES = 10 * 1024 * 1024;
+
     public function __construct(
         private readonly SerializerInterface $serializer,
-        private readonly HttpClientInterface $httpClient,
+        private readonly SafeHttpFetcher $httpFetcher,
         LoggerInterface $logger
     ) {
         parent::__construct($logger);
@@ -49,9 +52,12 @@ class MastodonFeedFetcher extends AbstractNetworkFeedFetcher
 
     private function getAccountInfo(Account $account): AccountInfo
     {
+        // The instance host comes straight out of the client-supplied profile
+        // identifier, so the request is guarded against pointing back into our
+        // own network (loopback, private ranges, every redirect hop).
         $url = sprintf('https://%s/api/v1/accounts/lookup?acct=%s', $account->getHostname(), $account->getUsername());
 
-        $response = $this->httpClient->request('GET', $url)->getContent();
+        $response = $this->httpFetcher->get($url, self::MAX_BYTES)->content;
 
         return $this->serializer->deserialize($response, AccountInfo::class, 'json');
     }
@@ -60,7 +66,7 @@ class MastodonFeedFetcher extends AbstractNetworkFeedFetcher
     {
         $url = sprintf('https://%s/api/v1/accounts/%s/statuses?limit=%d', $account->getHostname(), $accountInfo->getId(), $count);
 
-        return $this->httpClient->request('GET', $url)->getContent();
+        return $this->httpFetcher->get($url, self::MAX_BYTES)->content;
     }
 
     private function convertTimeline(Profile $profile, array $timeline, array $rawEntries): array

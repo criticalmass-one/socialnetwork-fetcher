@@ -3,6 +3,8 @@
 namespace App\Tests\NetworkFeedFetcher\Homepage;
 
 use App\FeedFetcher\FetchInfo;
+use App\Http\SafeHttpFetcher;
+use App\Http\UrlGuard;
 use App\Model\Profile;
 use App\NetworkFeedFetcher\Homepage\EntryConverter;
 use App\NetworkFeedFetcher\Homepage\FeedReaderHttpClient;
@@ -45,7 +47,7 @@ class HomepageFeedFetcherTest extends TestCase
         $items = $this->createFetcher($httpClient)->fetch($profile, new FetchInfo());
 
         $this->assertNull($profile->getLastFetchFailureError());
-        $this->assertSame('https://example.com/feed.xml', $feed->getRequestUrl());
+        $this->assertSame('https://8.8.8.8/feed.xml', $feed->getRequestUrl());
         $this->assertCount(1, $items);
         $this->assertSame('https://example.com/?p=1', $items[0]->getUniqueIdentifier());
         $this->assertSame('https://example.com/erste-tour', $items[0]->getPermalink());
@@ -83,15 +85,18 @@ class HomepageFeedFetcherTest extends TestCase
 
     private function createFetcher(MockHttpClient $httpClient): HomepageFeedFetcher
     {
+        $urlGuard = new UrlGuard();
+
         return new HomepageFeedFetcher(
             new NullLogger(),
-            new EntryConverter($httpClient),
+            new EntryConverter(new SafeHttpFetcher($httpClient, $urlGuard)),
             new FeedReaderHttpClient($httpClient),
+            $urlGuard,
         );
     }
 
     private function createProfile(): Profile
     {
-        return (new Profile())->setId(42)->setIdentifier('https://example.com');
+        return (new Profile())->setId(42)->setIdentifier('https://8.8.8.8');
     }
 }
