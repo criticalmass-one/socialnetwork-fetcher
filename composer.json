@@ -25,6 +25,7 @@
         "symfony/dependency-injection": "8.2.*",
         "symfony/doctrine-messenger": "8.2.*",
         "symfony/dotenv": "8.2.*",
+        "symfony/expression-language": "8.2.*",
         "symfony/flex": "^2.11",
         "symfony/form": "8.2.*",
         "symfony/framework-bundle": "8.2.*",
