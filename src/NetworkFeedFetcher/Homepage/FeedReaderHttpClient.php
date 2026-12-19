@@ -2,43 +2,35 @@
 
 namespace App\NetworkFeedFetcher\Homepage;
 
-use Laminas\Feed\Reader\Http\HeaderAwareClientInterface;
+use App\Http\SafeHttpFetcher;
+use Laminas\Feed\Reader\Http\ClientInterface;
 use Laminas\Feed\Reader\Http\Response;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Lets the Laminas feed reader use the Symfony HttpClient. Without it, the reader
- * falls back to laminas/laminas-http, which is not installed.
+ * Lets the Laminas feed reader fetch through {@see SafeHttpFetcher}. Without it, the
+ * reader falls back to laminas/laminas-http, which is not installed.
+ *
+ * Both URLs the reader requests are untrusted: the homepage is client-supplied and
+ * the feed link is taken from that page. The fetcher guards them and every redirect.
  */
-class FeedReaderHttpClient implements HeaderAwareClientInterface
+class FeedReaderHttpClient implements ClientInterface
 {
-    private const int MAX_REDIRECTS = 5;
-    private const int TIMEOUT_SECONDS = 10;
-
     public function __construct(
-        private readonly HttpClientInterface $httpClient,
+        private readonly SafeHttpFetcher $httpFetcher,
     ) {
     }
 
-    /**
-     * @param string                              $uri
-     * @param array<string, list<string|numeric>> $headers
-     */
-    public function get($uri, array $headers = []): Response
+    /** @param string $uri */
+    public function get($uri): Response
     {
-        $response = $this->httpClient->request('GET', $uri, [
-            'headers' => $headers,
-            'max_redirects' => self::MAX_REDIRECTS,
-            'timeout' => self::TIMEOUT_SECONDS,
-        ]);
+        $resource = $this->httpFetcher->get($uri);
 
-        // Pass false so that error statuses reach the reader, which reports them itself.
         return new Response(
-            $response->getStatusCode(),
-            $response->getContent(false),
+            $resource->statusCode,
+            $resource->content,
             array_map(
                 static fn (array $values): string => implode(', ', $values),
-                $response->getHeaders(false),
+                $resource->headers,
             ),
         );
     }

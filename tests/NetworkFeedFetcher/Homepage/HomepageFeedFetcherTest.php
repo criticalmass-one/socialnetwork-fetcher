@@ -71,7 +71,7 @@ class HomepageFeedFetcherTest extends TestCase
         $httpClient = new MockHttpClient([new MockResponse('', ['http_code' => 503])]);
 
         $this->assertSame([], $this->createFetcher($httpClient)->fetch($profile, new FetchInfo()));
-        $this->assertStringContainsString('got response code 503', (string) $profile->getLastFetchFailureError());
+        $this->assertStringContainsString('503', (string) $profile->getLastFetchFailureError());
     }
 
     public function testMarksProfileAsFailedOnNetworkError(): void
@@ -83,15 +83,25 @@ class HomepageFeedFetcherTest extends TestCase
         $this->assertStringContainsString('Could not resolve host', (string) $profile->getLastFetchFailureError());
     }
 
+    public function testMarksProfileAsFailedWhenFeedLinkPointsIntoPrivateNetwork(): void
+    {
+        $homepage = str_replace('/feed.xml', 'http://127.0.0.1/feed.xml', self::HOMEPAGE);
+        $httpClient = new MockHttpClient([new MockResponse($homepage), new MockResponse(self::FEED)]);
+        $profile = $this->createProfile();
+
+        $this->assertSame([], $this->createFetcher($httpClient)->fetch($profile, new FetchInfo()));
+        $this->assertStringContainsString('non-routable network', (string) $profile->getLastFetchFailureError());
+        $this->assertSame(1, $httpClient->getRequestsCount());
+    }
+
     private function createFetcher(MockHttpClient $httpClient): HomepageFeedFetcher
     {
-        $urlGuard = new UrlGuard();
+        $httpFetcher = new SafeHttpFetcher($httpClient, new UrlGuard());
 
         return new HomepageFeedFetcher(
             new NullLogger(),
-            new EntryConverter(new SafeHttpFetcher($httpClient, $urlGuard)),
-            new FeedReaderHttpClient($httpClient),
-            $urlGuard,
+            new EntryConverter($httpFetcher),
+            new FeedReaderHttpClient($httpFetcher),
         );
     }
 
