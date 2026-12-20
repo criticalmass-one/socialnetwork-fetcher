@@ -153,5 +153,10 @@ class TestFixtures extends Fixture implements DependentFixtureInterface
         $manager->persist($softDeleted);
 
         $manager->flush();
+
+        // New Instagram profiles default to Bright Data on persist; the fixture
+        // profile stays without a provider so the provider tests choose their own.
+        $profileInstagram->setFetchProvider(null);
+        $manager->flush();
     }
 }

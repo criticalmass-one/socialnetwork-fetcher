@@ -7,6 +7,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Entity\Client;
 use App\Entity\Profile;
+use App\Profile\DefaultFetchProvider;
 use App\Repository\NetworkRepository;
 use App\Repository\ProfileRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -22,6 +23,7 @@ class ClientScopedProfileProcessor implements ProcessorInterface
         private readonly Security $security,
         private readonly ProfileRepository $profileRepository,
         private readonly NetworkRepository $networkRepository,
+        private readonly DefaultFetchProvider $defaultFetchProvider,
     ) {
     }
 
@@ -66,6 +68,7 @@ class ClientScopedProfileProcessor implements ProcessorInterface
         if ($existingProfile && $existingProfile->isDeleted()) {
             $existingProfile->setDeleted(false);
             $existingProfile->setDeletedAt(null);
+            $this->defaultFetchProvider->apply($existingProfile);
             $client->addProfile($existingProfile);
 
             $this->em->flush();
