@@ -6,6 +6,7 @@ use App\Entity\Group;
 use App\Entity\Item;
 use App\Entity\Profile;
 use App\Entity\PushSubscription;
+use App\Push\PushEndpointPolicy;
 use App\Repository\GroupRepository;
 use App\Repository\ItemRepository;
 use App\Repository\PushSubscriptionRepository;
@@ -128,7 +129,7 @@ class PublicGroupController extends AbstractController
         $p256dh = is_array($data) ? ($data['keys']['p256dh'] ?? null) : null;
         $auth = is_array($data) ? ($data['keys']['auth'] ?? null) : null;
 
-        if (!is_string($endpoint) || !is_string($p256dh) || !is_string($auth) || $endpoint === '') {
+        if (!is_string($endpoint) || !is_string($p256dh) || !is_string($auth) || !PushEndpointPolicy::isAllowed($endpoint)) {
             return new JsonResponse(['error' => 'invalid subscription'], Response::HTTP_BAD_REQUEST);
         }
 

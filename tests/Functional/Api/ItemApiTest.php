@@ -299,8 +299,8 @@ class ItemApiTest extends AbstractApiTestCase
 
     public function testDownloadMediaTriggerQueuesItem(): void
     {
-        $this->enableSavePhotos(90001);
-        $itemId = $this->firstItemIdForProfile(90001);
+        $this->enableSavePhotos(90002);
+        $itemId = $this->firstItemIdForProfile(90002);
 
         $this->requestAsClientA('POST', '/api/items/' . $itemId . '/download-media', [
             'headers' => ['Content-Type' => 'application/ld+json'],

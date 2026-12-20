@@ -24,6 +24,8 @@ abstract class AbstractWebTestCase extends WebTestCase
     protected function setUp(): void
     {
         $this->client = static::createClient();
+        // The login throttle would otherwise carry over from one run to the next.
+        static::getContainer()->get('cache.rate_limiter')->clear();
         $this->loadFixtures();
     }
 

@@ -37,7 +37,7 @@ class WebPushSender implements WebPushSenderInterface
             // web-push >= 11 speaks PSR-18/PSR-17 instead of Guzzle. Hand it
             // Symfony's HttpClient (PSR-17 factories come from nyholm/psr7) so
             // nothing depends on php-http/discovery finding an implementation.
-            $psr18Client = new Psr18Client($httpClient->withOptions(['timeout' => self::TIMEOUT]));
+            $psr18Client = new Psr18Client($httpClient->withOptions(['timeout' => self::TIMEOUT, 'max_redirects' => 0]));
 
             $this->webPush = new WebPush(
                 auth: [
@@ -73,6 +73,10 @@ class WebPushSender implements WebPushSenderInterface
         $queued = 0;
 
         foreach ($subscriptions as $subscription) {
+            if (!PushEndpointPolicy::isAllowed((string) $subscription->getEndpoint())) {
+                continue;
+            }
+
             $byEndpoint[$subscription->getEndpoint()] = $subscription;
 
             $this->webPush->queueNotification(

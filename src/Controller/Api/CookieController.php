@@ -18,13 +18,15 @@ use Symfony\Component\Routing\Attribute\Route;
  * jemand manuell eine Datei per scp auf den Server kopieren muss.
  *
  * Auth: liegt unter /api → durch den ApiTokenAuthenticator (Bearer) geschützt
- * (access_control: ^/api → ROLE_API_CLIENT).
+ * (access_control: ^/api → ROLE_API_CLIENT) und nur für den Client, dessen Name
+ * in YT_DLP_COOKIES_CLIENT steht. Leer = abgeschaltet.
  */
 class CookieController
 {
     public function __construct(
         private readonly Security $security,
         private readonly string $ytDlpCookiesFile = '',
+        private readonly string $ytDlpCookiesClient = '',
     ) {
     }
 
@@ -35,12 +37,16 @@ class CookieController
             new OA\Response(response: 200, description: 'Gespeichert.'),
             new OA\Response(response: 400, description: 'Body ist keine gültige Netscape-cookies.txt.'),
             new OA\Response(response: 401, description: 'Fehlender/ungültiger Bearer-Token.'),
+            new OA\Response(response: 403, description: 'Der Client darf keine Cookies hochladen.'),
             new OA\Response(response: 503, description: 'YT_DLP_COOKIES_FILE nicht konfiguriert.'),
         ],
     )]
     public function store(Request $request): Response
     {
-        $this->requireClient();
+        // The file feeds yt-dlp for every client, so only one named client may replace it.
+        if ($this->ytDlpCookiesClient === '' || $this->requireClient()->getName() !== $this->ytDlpCookiesClient) {
+            throw new AccessDeniedHttpException();
+        }
 
         if ($this->ytDlpCookiesFile === '') {
             return new JsonResponse(['error' => 'YT_DLP_COOKIES_FILE ist nicht konfiguriert.'], 503);
@@ -88,7 +94,6 @@ class CookieController
 
         return new JsonResponse([
             'status' => 'ok',
-            'path'   => $this->ytDlpCookiesFile,
             'bytes'  => strlen($content),
             'cookies' => max(0, substr_count($content, "\n") - 1),
         ]);

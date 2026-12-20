@@ -49,6 +49,9 @@ security:
                 path: /
             custom_authenticators:
                 - App\Security\WebTokenAuthenticator
+            login_throttling:
+                max_attempts: 5
+                interval: '15 minutes'
             logout:
                 path: app_logout
                 target: app_login

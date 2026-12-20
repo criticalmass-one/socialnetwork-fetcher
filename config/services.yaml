@@ -25,6 +25,7 @@ services:
             $webAdminPasswordHash: '%env(WEB_ADMIN_PASSWORD_HASH)%'
             $mediaDirectory: '%kernel.project_dir%/public/media'
             $ytDlpCookiesFile: '%env(YT_DLP_COOKIES_FILE)%'
+            $ytDlpCookiesClient: '%env(YT_DLP_COOKIES_CLIENT)%'
             $whisperCliPath: '%env(WHISPER_CLI_PATH)%'
             $whisperModelPath: '%env(WHISPER_MODEL_PATH)%'
             $whisperLanguage: '%env(WHISPER_LANGUAGE)%'

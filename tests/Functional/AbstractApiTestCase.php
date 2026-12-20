@@ -23,6 +23,8 @@ abstract class AbstractApiTestCase extends ApiTestCase
     protected function setUp(): void
     {
         static::bootKernel();
+        // The login throttle would otherwise carry over from one run to the next.
+        static::getContainer()->get('cache.rate_limiter')->clear();
         $this->loadFixtures();
     }
 

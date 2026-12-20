@@ -221,7 +221,7 @@ class GroupController extends AbstractController
                     // Client-token users may only add their own profiles; admins
                     // pull any profile in and it is auto-linked to the client.
                     if ($this->loggedInClient() !== null) {
-                        $this->addFlash('warning', sprintf('Profil "%s" ist nicht mit dem Client der Gruppe verknüpft und wurde übersprungen.', $profile->getDisplayName()));
+                        $this->addFlash('warning', sprintf('Profil %d ist nicht mit dem Client der Gruppe verknüpft und wurde übersprungen.', $profileId));
                         continue;
                     }
                     $client->addProfile($profile);

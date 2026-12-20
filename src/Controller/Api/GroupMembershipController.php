@@ -61,10 +61,7 @@ class GroupMembershipController
 
         foreach ($profileIds as $profileId) {
             $profile = $this->profileRepository->find($profileId);
-            if ($profile === null) {
-                throw new BadRequestHttpException(sprintf('Profile %d not found.', $profileId));
-            }
-            if (!$profile->getClients()->contains($client)) {
+            if ($profile === null || !$profile->getClients()->contains($client)) {
                 throw new BadRequestHttpException(sprintf('Profile %d is not linked to your client.', $profileId));
             }
             $group->addProfile($profile);
