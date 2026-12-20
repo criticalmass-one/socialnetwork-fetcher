@@ -53,6 +53,8 @@ Key environment variables:
 | `RSS_APP_API_SECRET` | RSS.app API secret | — |
 | `SCRAPECREATORS_API_KEY` | ScrapeCreators API key (Instagram and Threads for profiles switched to `fetchProvider=scrapecreators`) | — |
 | `SCRAPECREATORS_MIN_INTERVAL_HOURS` | Minimum hours between two ScrapeCreators fetches of one profile (`0` = none) | `24` |
+| `BRIGHTDATA_API_KEY` | Bright Data API key (Instagram and Facebook pages for profiles switched to `fetchProvider=brightdata`) | — |
+| `BRIGHTDATA_MIN_INTERVAL_HOURS` | Hours between two Bright Data fetches of a profile without its own rhythm | `24` |
 | `SMART_FETCH_MIN_HOURS` / `SMART_FETCH_MAX_HOURS` | Bounds of the smart fetch rhythm (`fetchMode=smart`) in hours | `3` / `72` |
 | `WEB_ADMIN_USERNAME` | Web UI admin username | `admin` |
 | `WEB_ADMIN_PASSWORD_HASH` | Bcrypt hash for web login | `$2y$13$changeme` |
@@ -176,6 +178,25 @@ Instagram and Threads profiles can be fetched through the [ScrapeCreators](https
 - A profile needs no RSS.app feed while it is switched; an existing feed stays untouched.
 - **Usage & cost:** every request is recorded; the admin page **ScrapeCreators** (`/scrapecreators`) shows the live credit balance, credits and cost per day/period, the busiest accounts, and a projection from the current fetch rhythms. The price per 1,000 credits is set under **Einstellungen**.
 - A switched profile is fetched at most once per `SCRAPECREATORS_MIN_INTERVAL_HOURS` (default 24), counted from its last attempt, although the network cron runs every few minutes — otherwise 50 profiles would use about 5,000 credits a day. The "fetch now" button ignores the interval. A profile with its own fetch rhythm (`fetchMode`, see above) follows that rhythm instead.
+
+### Bright Data (alternative to RSS.app)
+
+Instagram profiles and Facebook pages can be fetched through [Bright Data](https://brightdata.com). Set **Abrufdienst** to *Bright Data* in the profile form, or `"fetchProvider": "brightdata"` via `PATCH /api/profiles/{id}`. Needs `BRIGHTDATA_API_KEY` and its own cron entry:
+
+```
+*/10 * * * * cd /path/to/app && php bin/console app:brightdata:sync >/dev/null 2>&1
+```
+
+```bash
+php bin/console app:brightdata:sync            # import finished collections, request the profiles that are due
+php bin/console app:brightdata:sync --dry-run  # list the profiles that are due
+```
+
+- A collection takes minutes, so the command never waits: one run requests all due profiles of a network at once, a later run imports the result. The "fetch now" button also only places a request.
+- Billing is per returned record. Each request therefore asks only for posts since the day before the last success (at most 90 days back, 30 for a new profile) and at most 100 posts per profile. A profile waiting for a result is not requested again; a failed request counts as an attempt.
+- Without its own rhythm (`fetchMode`) a profile is fetched every `BRIGHTDATA_MIN_INTERVAL_HOURS` hours. `app:fetch-scheduled` and `fetch-feed` skip these profiles.
+- Existing items are updated, not duplicated: Instagram by permalink, Facebook by publishing time, because Facebook's `pfbid` addresses are not stable.
+- Collections are kept in `bright_data_snapshot` with their record count.
 
 ### RSS.app integration
 

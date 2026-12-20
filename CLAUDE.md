@@ -43,6 +43,9 @@ php bin/console app:import-rssapp-profiles --dry-run  # match RSS.app feeds to p
 php bin/console app:rssapp:stale-feeds                # RSS.app profiles silent far beyond their usual rhythm
 php bin/console app:rssapp:stale-feeds --fail-on-stale --network=instagram_profile  # exit 1 if any (monitoring)
 
+php bin/console app:brightdata:sync                   # import finished Bright Data collections, request due profiles (own cron)
+php bin/console app:brightdata:sync --dry-run         # list due profiles without requesting
+
 php bin/console app:download-media                    # download media for all enabled profiles
 php bin/console app:download-media --profile=42       # download for specific profile
 php bin/console app:download-media --pending          # process items queued via the API (mediaStatus=pending)
@@ -163,6 +166,17 @@ RSS.app keeps deactivating Instagram feeds, so Instagram and Threads can be read
 - **Instagram paging** (`InstagramScrapeCreatorsFeedFetcher::loadPosts`): after the first page, further pages (`MAX_PAGES` = 4 in total) are only requested while a page holds nothing older than `lastFetchSuccessDateTime` minus one day; the first three posts of page one are ignored for that check because pinned posts can be arbitrarily old. A profile without a previous success gets one page. In prod data (60 days to 11/2026) a day with more than twelve posts per profile occurred four times, so the extra credits are rare. A failing further page keeps the earlier pages and is only logged.
 - **`PostConverter`** — builds the item. The permalink deliberately has the exact form RSS.app stored (`https://www.instagram.com/p/<code>` without trailing slash, also for reels; `https://threads.net/@<name>/post/<code>`), because the persister dedupes on `uniqueIdentifier` — changing the form would duplicate every item of a switched profile. `raw` is a compact summary with `provider: scrapecreators` and `media[]` (direct CDN URLs, largest version each).
 - **Media**: `MediaUrlExtractor` recognises that payload (`hasDirectMedia()`), returns the picture URLs / the video file URL, and `MediaDownloadService` skips the yt-dlp photo extraction for such items. The server can load these CDN URLs although Instagram itself blocks it. The URLs expire; every fetch rewrites `raw`, so a later retry uses fresh ones.
+
+### Bright Data (Instagram and Facebook pages, per profile)
+
+`src/BrightData/`, switched by `Profile.fetchProvider = brightdata`. Unlike the other providers it has **no NetworkFeedFetcher**: a collection takes minutes, so `app:brightdata:sync` (own cron) requests it in one run and imports it in a later one.
+
+- **`SnapshotRunner`** — `collect()` closes finished collections, `findDue()` picks profiles (`BRIGHTDATA_MIN_INTERVAL_HOURS`, or `FetchScheduler` when `fetchMode` is set), `request()` orders one collection per network. `FeedFetcher` filters these profiles out entirely; passing them through would write back stale fetch dates.
+- **`BrightDataSnapshot`** (table `bright_data_snapshot`) — stored *before* the request, so a crash or timeout never orders (and bills) twice. Open snapshots block their profiles; given up after 24 hours.
+- **Cost guard**: billed per record, hence start date (last success − 1 day, at most 90 days) and 100 posts per profile. A failed request counts as an attempt.
+- **`SnapshotImporter`** — `error_code` is `dead_page` for quiet, private and deleted accounts alike; only the message ("… for the specified period") marks a quiet one as success. `lastFetchSuccessDateTime` is the time of the request. Media is queued (`mediaStatus=pending`).
+- **`PostConverter`** — Instagram uses the same permalink form as RSS.app. Facebook's `pfbid` URLs are unstable: new items use `https://www.facebook.com/<post_id>` as `uniqueIdentifier`, existing ones are matched by profile and publishing second and keep theirs. Text and pictures of shared posts come from `original_post`.
+- **Trap**: switching a Facebook page back to RSS.app duplicates the posts that Bright Data created.
 
 ### Per-Profile Fetch Rhythm
 
@@ -318,7 +332,7 @@ The app can run as a standalone instance that imports data from the criticalmass
 
 ## Environment Variables
 
-Key vars in `.env`: `CRITICALMASS_HOSTNAME` (API base URL), `RSS_APP_API_KEY`, `RSS_APP_API_SECRET`, `WEB_ADMIN_USERNAME`, `WEB_ADMIN_PASSWORD_HASH`, `DATABASE_URL`, `WHISPER_CLI_PATH`/`WHISPER_MODEL_PATH`/`WHISPER_LANGUAGE` (video transcription; empty model path disables it), `YT_DLP_COOKIES_FILE`. Added since: `DEFAULT_URI` (absolute URLs in CLI/cron contexts — set to the public origin; drives `framework.router.default_uri`), `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT` (web push; empty disables it), `MEDIA_UPLOAD_TOKEN` (bearer for `POST /media-upload`; empty disables the endpoint), `SCRAPECREATORS_API_KEY` (ScrapeCreators fetchers; empty makes switched profiles fail with a clear message). Real secrets live in `.env.local` (prod) / `.env.test` uses dummies. Binds are in `services.yaml` (`$criticalmassHostname`, `$vapidPublicKey`, `$mediaUploadToken`, `$appSecret` = `%kernel.secret%`, …).
+Key vars in `.env`: `CRITICALMASS_HOSTNAME` (API base URL), `RSS_APP_API_KEY`, `RSS_APP_API_SECRET`, `WEB_ADMIN_USERNAME`, `WEB_ADMIN_PASSWORD_HASH`, `DATABASE_URL`, `WHISPER_CLI_PATH`/`WHISPER_MODEL_PATH`/`WHISPER_LANGUAGE` (video transcription; empty model path disables it), `YT_DLP_COOKIES_FILE`. Added since: `DEFAULT_URI` (absolute URLs in CLI/cron contexts — set to the public origin; drives `framework.router.default_uri`), `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT` (web push; empty disables it), `MEDIA_UPLOAD_TOKEN` (bearer for `POST /media-upload`; empty disables the endpoint), `SCRAPECREATORS_API_KEY` (ScrapeCreators fetchers; empty makes switched profiles fail with a clear message), `BRIGHTDATA_API_KEY` (same for Bright Data). Real secrets live in `.env.local` (prod) / `.env.test` uses dummies. Binds are in `services.yaml` (`$criticalmassHostname`, `$vapidPublicKey`, `$mediaUploadToken`, `$appSecret` = `%kernel.secret%`, …).
 
 ## Local Development
 
@@ -419,7 +433,20 @@ Produktion stehen bewusst nicht hier, weil dieses Repo öffentlich ist.** Sie st
 - Aufräumaktionen werden in `docs/profile-migrations/` protokolliert (Beispiel 24.05.2026: 131 tote Feeds
   gelöscht, Nachfolgeprofile auf Bluesky/Mastodon angelegt).
 
-## Abschied von RSS.app: ScrapeCreators
+## Abschied von RSS.app: Bright Data
+
+**Stand 20.12.2026:** Bright Data soll Instagram und Facebook übernehmen, statt ein ScrapeCreators-Paket zu kaufen.
+Im Test lieferte es 57 von 59 Facebook-Beiträgen (20 Seiten) und 67 von 72 Instagram-Beiträgen (20 Profile); fast
+alle Lücken lagen nur an der Testgrenze je Profil. 5.000 Datensätze im Monat sind frei, danach 1,50 $ je 1.000.
+Ob Antworten ohne Beiträge zählen, ist noch offen.
+
+- Die ScrapeCreators-Credits sind seit dem 18.11.2026 aufgebraucht, die 52 umgestellten Profile stehen seitdem.
+  Sie sollen zuerst zu Bright Data wechseln; die Lücke wird dabei nachgeholt (Startdatum = letzter Erfolg).
+- Von den 1.231 Profilen in `facebook_page` sind 1.057 Links auf einzelne Veranstaltungen. Nur 174 sind echte Seiten.
+  **Veranstaltungs-Links nie auf Bright Data umstellen.**
+- Nicht getestet: Threads, Twitter, TikTok, Facebook-Gruppen.
+
+## ScrapeCreators (bisheriger Plan)
 
 Ziel ist, RSS.app ganz zu kündigen. Ersatz für Instagram und Threads ist ScrapeCreators (1 Credit je Abruf,
 47 $ für 25.000 Credits). Umgeschaltet wird **je Profil** über `profile.fetch_provider` (`NULL` = RSS.app,
