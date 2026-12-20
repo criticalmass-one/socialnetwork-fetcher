@@ -51,7 +51,7 @@ class ProfileType extends AbstractType
             ->add('fetchProvider', ChoiceType::class, [
                 'label' => 'Abrufdienst',
                 'required' => false,
-                'placeholder' => 'Standard des Netzwerks (RSS.app)',
+                'placeholder' => 'Standard des Netzwerks',
                 'choices' => [
                     'ScrapeCreators' => Profile::FETCH_PROVIDER_SCRAPECREATORS,
                     'Bright Data' => Profile::FETCH_PROVIDER_BRIGHTDATA,

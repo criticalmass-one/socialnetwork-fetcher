@@ -9,8 +9,6 @@ use App\Entity\Client;
 use App\Entity\Profile;
 use App\Repository\NetworkRepository;
 use App\Repository\ProfileRepository;
-use App\RssApp\FeedRegistrar;
-use App\RssApp\RssAppInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -24,8 +22,6 @@ class ClientScopedProfileProcessor implements ProcessorInterface
         private readonly Security $security,
         private readonly ProfileRepository $profileRepository,
         private readonly NetworkRepository $networkRepository,
-        private readonly RssAppInterface $rssApp,
-        private readonly FeedRegistrar $feedRegistrar,
     ) {
     }
 
@@ -72,8 +68,6 @@ class ClientScopedProfileProcessor implements ProcessorInterface
             $existingProfile->setDeletedAt(null);
             $client->addProfile($existingProfile);
 
-            $this->feedRegistrar->registerIfNeeded($existingProfile);
-
             $this->em->flush();
 
             return $existingProfile;
@@ -83,10 +77,6 @@ class ClientScopedProfileProcessor implements ProcessorInterface
         $data->setCreatedAt(new \DateTimeImmutable());
         $this->em->persist($data);
         $client->addProfile($data);
-        $this->em->flush();
-
-        $this->feedRegistrar->registerIfNeeded($data);
-
         $this->em->flush();
 
         return $data;
@@ -114,33 +104,10 @@ class ClientScopedProfileProcessor implements ProcessorInterface
             $profile->setDeleted(true);
             $profile->setDeletedAt(new \DateTimeImmutable());
 
-            $this->deleteRssAppFeedIfNeeded($profile);
-
             $this->em->flush();
         }
 
         return null;
     }
 
-    private function deleteRssAppFeedIfNeeded(Profile $profile): void
-    {
-        $feedId = $profile->getRssAppFeedId();
-
-        if ($feedId === null) {
-            return;
-        }
-
-        if ($this->profileRepository->isRssAppFeedUsedElsewhere($profile)) {
-            $profile->setRssAppFeedId(null);
-
-            return;
-        }
-
-        try {
-            $this->rssApp->deleteFeed($feedId);
-            $profile->setRssAppFeedId(null);
-        } catch (\Throwable) {
-            // RSS.app deletion failure should not block profile soft-delete
-        }
-    }
 }

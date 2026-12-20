@@ -5,10 +5,8 @@ namespace App\Tests\Unit\Profile;
 use App\Entity\Network;
 use App\Entity\Profile;
 use App\Profile\IdentifierChangeException;
-use App\Profile\IdentifierChangeResult;
 use App\Profile\IdentifierChanger;
 use App\Repository\ProfileRepository;
-use App\RssApp\FeedRegistrar;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
@@ -20,33 +18,27 @@ use PHPUnit\Framework\TestCase;
 class IdentifierChangerTest extends TestCase
 {
     private ProfileRepository&Stub $profileRepository;
-    private FeedRegistrar&MockObject $feedRegistrar;
     private EntityManagerInterface&MockObject $em;
     private IdentifierChanger $changer;
 
     protected function setUp(): void
     {
         $this->profileRepository = $this->createStub(ProfileRepository::class);
-        $this->feedRegistrar = $this->createMock(FeedRegistrar::class);
         $this->em = $this->createMock(EntityManagerInterface::class);
 
         $this->changer = new IdentifierChanger(
             $this->profileRepository,
-            $this->feedRegistrar,
             $this->em,
         );
     }
 
-    public function testUnchangedIdentifierDoesNotRelinkOrFlush(): void
+    public function testUnchangedIdentifierDoesNotFlush(): void
     {
         $profile = $this->makeProfile('https://www.instagram.com/samename/');
 
-        $this->feedRegistrar->expects($this->never())->method('relinkRssAppFeed');
         $this->em->expects($this->never())->method('flush');
 
-        $result = $this->changer->change($profile, 'https://www.instagram.com/samename/');
-
-        $this->assertFalse($result->changed);
+        $this->assertFalse($this->changer->change($profile, 'https://www.instagram.com/samename/'));
     }
 
     public function testEmptyIdentifierThrows(): void
@@ -62,7 +54,6 @@ class IdentifierChangerTest extends TestCase
     {
         $profile = $this->makeProfile('https://www.instagram.com/foo/');
 
-        $this->feedRegistrar->expects($this->never())->method('relinkRssAppFeed');
 
         $this->expectException(IdentifierChangeException::class);
 
@@ -77,34 +68,21 @@ class IdentifierChangerTest extends TestCase
 
         $this->profileRepository->method('findOneByNetworkAndIdentifier')->willReturn($other);
 
-        $this->feedRegistrar->expects($this->never())->method('relinkRssAppFeed');
 
         $this->expectException(IdentifierChangeException::class);
 
         $this->changer->change($profile, 'https://www.instagram.com/newname/');
     }
 
-    public function testValidChangeSetsIdentifierRelinksAndFlushes(): void
+    public function testValidChangeSetsIdentifierAndFlushes(): void
     {
         $profile = $this->makeProfile('https://www.instagram.com/oldname/', 1);
 
         $this->profileRepository->method('findOneByNetworkAndIdentifier')->willReturn(null);
 
-        $expected = IdentifierChangeResult::relinked(true, false, 3);
-        $this->feedRegistrar->expects($this->once())
-            ->method('relinkRssAppFeed')
-            ->with($profile)
-            ->willReturnCallback(function (Profile $p) use ($expected): IdentifierChangeResult {
-                // Identifier must already be updated before the re-link runs.
-                $this->assertSame('https://www.instagram.com/newname/', $p->getIdentifier());
-                return $expected;
-            });
-
         $this->em->expects($this->once())->method('flush');
 
-        $result = $this->changer->change($profile, 'https://www.instagram.com/newname/');
-
-        $this->assertSame($expected, $result);
+        $this->assertTrue($this->changer->change($profile, 'https://www.instagram.com/newname/'));
         $this->assertSame('https://www.instagram.com/newname/', $profile->getIdentifier());
     }
 
@@ -115,13 +93,7 @@ class IdentifierChangerTest extends TestCase
         // Repository returns the very same profile (its own row) — must not be treated as a conflict.
         $this->profileRepository->method('findOneByNetworkAndIdentifier')->willReturn($profile);
 
-        $this->feedRegistrar->expects($this->once())
-            ->method('relinkRssAppFeed')
-            ->willReturn(IdentifierChangeResult::relinked(false, false, 0));
-
-        $result = $this->changer->change($profile, 'https://www.instagram.com/newname/');
-
-        $this->assertTrue($result->changed);
+        $this->assertTrue($this->changer->change($profile, 'https://www.instagram.com/newname/'));
     }
 
     private function makeProfile(string $identifier, ?int $id = null): Profile

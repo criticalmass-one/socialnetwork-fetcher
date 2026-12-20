@@ -49,8 +49,6 @@ Key environment variables:
 |---|---|---|
 | `DATABASE_URL` | PostgreSQL connection string | see `compose.yaml` |
 | `CRITICALMASS_HOSTNAME` | criticalmass.in API hostname | `criticalmass.in` |
-| `RSS_APP_API_KEY` | RSS.app API key (for Instagram, Facebook, Threads, Twitter) | — |
-| `RSS_APP_API_SECRET` | RSS.app API secret | — |
 | `SCRAPECREATORS_API_KEY` | ScrapeCreators API key (Instagram and Threads for profiles switched to `fetchProvider=scrapecreators`) | — |
 | `SCRAPECREATORS_MIN_INTERVAL_HOURS` | Minimum hours between two ScrapeCreators fetches of one profile (`0` = none) | `24` |
 | `BRIGHTDATA_API_KEY` | Bright Data API key (Instagram, Facebook pages, Threads and TikTok for profiles switched to `fetchProvider=brightdata`) | — |
@@ -82,10 +80,11 @@ The application is accessible at `https://127.0.0.1:8000`.
 | Mastodon | `mastodon` | Mastodon API v1 | No |
 | Bluesky | `bluesky_profile` | AT Protocol (public) | No |
 | Homepage/RSS | `homepage` | Direct RSS/Atom feed | No |
-| Instagram | `instagram_profile` | via RSS.app | Yes (RSS.app) |
-| Facebook | `facebook_page` | via RSS.app | Yes (RSS.app) |
-| Threads | `threads_profile` | via RSS.app | Yes (RSS.app) |
-| Twitter / X | `twitter` | via RSS.app | Yes (RSS.app) |
+| Instagram | `instagram_profile` | via Bright Data or ScrapeCreators | Yes |
+| Facebook | `facebook_page` | via Bright Data | Yes |
+| Threads | `threads_profile` | via Bright Data or ScrapeCreators | Yes |
+| TikTok | `tiktok` | via Bright Data | Yes |
+| Twitter / X | `twitter` | not fetched (RSS.app removed) | — |
 
 ## Console Commands
 
@@ -168,18 +167,17 @@ php bin/console app:client:enable <name>              # enable client
 php bin/console app:client:disable <name>             # disable client
 ```
 
-### ScrapeCreators (alternative to RSS.app)
+### ScrapeCreators
 
-Instagram and Threads profiles can be fetched through the [ScrapeCreators](https://scrapecreators.com) API instead of RSS.app. The switch is per profile: set **Abrufdienst** to *ScrapeCreators* in the profile form, or `"fetchProvider": "scrapecreators"` via `PATCH /api/profiles/{id}`; `null` returns the profile to RSS.app. Needs `SCRAPECREATORS_API_KEY`.
+Instagram and Threads profiles can be fetched through the [ScrapeCreators](https://scrapecreators.com) API. The switch is per profile: set **Abrufdienst** to *ScrapeCreators* in the profile form, or `"fetchProvider": "scrapecreators"` via `PATCH /api/profiles/{id}`. Needs `SCRAPECREATORS_API_KEY`.
 
 - One request costs one credit and returns a page of posts — twelve for Instagram, pinned posts first. Usually a fetch is one request. For Instagram the fetcher turns further pages (at most four in total) while a page holds nothing older than the last successful fetch, so a profile posting more than twelve times between two fetches loses nothing; Threads has no paging. Requests for deleted or private profiles fail without being charged and are recorded as a fetch failure on the profile.
 - Permalinks have the same form RSS.app delivered (`https://www.instagram.com/p/<code>`, `https://threads.net/@<name>/post/<code>`), so a switched profile updates its existing items instead of duplicating them.
 - The stored `raw` payload is a compact summary (`provider`, `code`, `caption`, `owner`, `media[]` with direct picture/video URLs), not Instagram's full JSON. Photos and videos are downloaded straight from those URLs, without `yt-dlp` probing the permalink — this also works from the server, where Instagram itself is blocked. The URLs expire after a while and are refreshed with every fetch.
-- A profile needs no RSS.app feed while it is switched; an existing feed stays untouched.
 - **Usage & cost:** every request is recorded; the admin page **ScrapeCreators** (`/scrapecreators`) shows the live credit balance, credits and cost per day/period, the busiest accounts, and a projection from the current fetch rhythms. The price per 1,000 credits is set under **Einstellungen**.
 - A switched profile is fetched at most once per `SCRAPECREATORS_MIN_INTERVAL_HOURS` (default 24), counted from its last attempt, although the network cron runs every few minutes — otherwise 50 profiles would use about 5,000 credits a day. The "fetch now" button ignores the interval. A profile with its own fetch rhythm (`fetchMode`, see above) follows that rhythm instead.
 
-### Bright Data (alternative to RSS.app)
+### Bright Data
 
 Instagram profiles, Facebook pages, Threads and TikTok profiles can be fetched through [Bright Data](https://brightdata.com). Set **Abrufdienst** to *Bright Data* in the profile form, or `"fetchProvider": "brightdata"` via `PATCH /api/profiles/{id}`. Needs `BRIGHTDATA_API_KEY` and its own cron entry:
 
@@ -198,26 +196,10 @@ php bin/console app:brightdata:sync --dry-run  # list the profiles that are due
 - Existing items are updated, not duplicated: Instagram by permalink, Facebook by publishing time, because Facebook's `pfbid` addresses are not stable.
 - Collections are kept in `bright_data_snapshot` with their record count.
 
-### RSS.app integration
-
-```bash
-php bin/console app:rssapp:sync-feed-ids              # sync RSS.app feed IDs to DB
-php bin/console app:rssapp:sync-feed-ids --dry-run    # preview
-php bin/console app:rssapp:sync-feed-ids --network=instagram_profile
-php bin/console app:rssapp:sync-feed-ids --force      # re-check existing feed IDs
-php bin/console app:rssapp:stale-feeds                # profiles that went silent recently (last 60 days)
-php bin/console app:rssapp:stale-feeds --all          # include long-dead profiles
-php bin/console app:rssapp:stale-feeds --network=instagram_profile --max-age=30
-php bin/console app:rssapp:stale-feeds --fail-on-stale  # exit code 1 if any found (cron/monitoring)
-```
-
-**Silently failing feeds:** RSS.app deactivates feeds whose source it can no longer scrape (`is_active: false`); the fetch then records a failure on the profile. RSS.app can also keep a feed *active* while it is stuck on its last known items. That is detected heuristically — the newest item is older than 5× the profile's median posting gap and at least 7 days — and only logged as a warning during fetch, because it is indistinguishable from an account that simply went quiet. `app:rssapp:stale-feeds` lists such profiles.
-
-**Changing an identifier:** when an account is renamed (e.g. a new Instagram username), change the profile's identifier via the "Identifier ändern" action on the profile page in the Web UI or the `POST /api/profiles/{id}/change-identifier` endpoint. RSS.app cannot re-point an existing feed to a new source URL, so the old feed is deleted and a new one is created for the new identifier and its current items imported. The profile row and all previously imported items are kept, so no history is lost.
 
 ### Media download
 
-Download photos and videos for feed items. For Instagram, Threads, and Facebook, photos (including carousel/album images) are extracted in original quality via `yt-dlp`, with a fallback to the RSS.app thumbnail. Bluesky and Mastodon photos are downloaded directly from their API response (supports multiple photos per post natively). Videos are downloaded via `yt-dlp` from the item's permalink URL. For Mastodon and Bluesky, yt-dlp is only invoked when the post's raw data actually contains a video — posts without a video are skipped instead of being recorded as failed downloads.
+Download photos and videos for feed items. For Instagram, Threads, and Facebook, photos (including carousel/album images) are extracted in original quality via `yt-dlp`, with a fallback to the thumbnail stored with older items. Bluesky and Mastodon photos are downloaded directly from their API response (supports multiple photos per post natively). Videos are downloaded via `yt-dlp` from the item's permalink URL. For Mastodon and Bluesky, yt-dlp is only invoked when the post's raw data actually contains a video — posts without a video are skipped instead of being recorded as failed downloads.
 
 ```bash
 php bin/console app:download-media                    # all profiles with savePhotos/saveVideos enabled
@@ -260,13 +242,12 @@ The admin interface is accessible after login at `/login`. It provides:
 
 - **Dashboard** — Overview with network statistics (item counts per 24h/7d/31d/365d by publication date), profile/item counts, and a table of recent items
 - **Networks** — CRUD for social networks (name, icon, color, cron schedule)
-- **Profiles** — Searchable/filterable list with auto-fetch toggle, save photos/videos toggles, fetch status, manual fetch trigger, RSS.app registration
-- **RSS.app** — Overview of all profiles linked to an RSS.app feed (sortable DataTable), showing feed ID and last-post date. Per-row button to delete the feed at RSS.app and unlink it locally.
+- **Profiles** — Searchable/filterable list with auto-fetch toggle, save photos/videos toggles, fetch status, manual fetch trigger
 - **Items** — Searchable/filterable list with hide/delete toggles, media status indicators, network and profile filters, manual media download
 - **Groups** — Bundle a client's profiles, read their combined timeline, and configure a public feed page (`/p/{slug}`) with content toggles and an optional password
 - **Clients** — API client management (token shown once on creation), enable/disable
 
-The frontend uses Bootstrap 5, Stimulus controllers for interactive features (toggles, AJAX pagination, search), Handlebars for client-side template rendering, and DataTables for client-side sortable tables (RSS.app overview). Assets are managed via Symfony Asset Mapper (no build step needed).
+The frontend uses Bootstrap 5, Stimulus controllers for interactive features (toggles, AJAX pagination, search), Handlebars for client-side template rendering, and DataTables for client-side sortable tables. Assets are managed via Symfony Asset Mapper (no build step needed).
 
 ## REST API
 
@@ -388,7 +369,6 @@ Network fetchers are auto-discovered: any class implementing `NetworkFeedFetcher
 ### Network fetcher types
 
 - **Direct API fetchers**: `MastodonFeedFetcher`, `BlueskyFeedFetcher`, `HomepageFeedFetcher` — call the network's API directly
-- **RSS.app-based fetchers**: `FacebookFeedFetcher`, `InstagramFeedFetcher`, `ThreadFeedFetcher`, `TwitterFeedFetcher` — proxy through RSS.app's API
 
 ### Each network fetcher directory contains
 

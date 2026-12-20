@@ -4,13 +4,10 @@ namespace App\Profile;
 
 use App\Entity\Profile;
 use App\Repository\ProfileRepository;
-use App\RssApp\FeedRegistrar;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Changes the network identifier of an existing profile and, for RSS.app-based
- * networks, re-links its RSS.app feed to the new identifier (see
- * {@see FeedRegistrar::relinkRssAppFeed()}).
+ * Changes the network identifier of an existing profile.
  *
  * The profile row and all of its already-imported items are preserved, so a
  * username change (e.g. a renamed Instagram account) keeps the full history in
@@ -20,17 +17,18 @@ class IdentifierChanger
 {
     public function __construct(
         private readonly ProfileRepository $profileRepository,
-        private readonly FeedRegistrar $feedRegistrar,
         private readonly EntityManagerInterface $em,
     ) {
     }
 
     /**
+     * @return bool whether the identifier actually changed
+     *
      * @throws IdentifierChangeException when the identifier is empty, invalid for
      *                                   the network, or already taken by another
      *                                   profile in the same network.
      */
-    public function change(Profile $profile, string $newIdentifier): IdentifierChangeResult
+    public function change(Profile $profile, string $newIdentifier): bool
     {
         $newIdentifier = trim($newIdentifier);
 
@@ -52,7 +50,7 @@ class IdentifierChanger
         }
 
         if ($newIdentifier === $profile->getIdentifier()) {
-            return IdentifierChangeResult::unchanged();
+            return false;
         }
 
         if ($network !== null) {
@@ -68,10 +66,8 @@ class IdentifierChanger
 
         $profile->setIdentifier($newIdentifier);
 
-        $result = $this->feedRegistrar->relinkRssAppFeed($profile);
-
         $this->em->flush();
 
-        return $result;
+        return true;
     }
 }

@@ -29,7 +29,6 @@ use Symfony\Component\TypeInfo\TypeIdentifier;
 
 #[ORM\Table(name: 'profile')]
 #[ORM\UniqueConstraint(name: 'uniq_profile_network_identifier', columns: ['network_id', 'identifier'])]
-#[ORM\Index(name: 'IDX_PROFILE_RSS_APP_FEED_ID', columns: ['rss_app_feed_id'])]
 #[ORM\Entity(repositoryClass: \App\Repository\ProfileRepository::class)]
 #[ApiResource(
     operations: [
@@ -50,11 +49,11 @@ use Symfony\Component\TypeInfo\TypeIdentifier;
         ),
         new Post(
             processor: ClientScopedProfileProcessor::class,
-            description: 'Creates a new profile or links an existing one to the authenticated client. If a profile with the same network and identifier already exists, it is linked (idempotent). If the existing profile was soft-deleted, it is reactivated and re-registered at RSS.app if applicable.',
+            description: 'Creates a new profile or links an existing one to the authenticated client. If a profile with the same network and identifier already exists, it is linked (idempotent). If the existing profile was soft-deleted, it is reactivated.',
         ),
         new Delete(
             processor: ClientScopedProfileProcessor::class,
-            description: 'Unlinks a profile from the authenticated client. If no other client references the profile, it is soft-deleted (deleted=true, deletedAt set) and its RSS.app feed is removed. Profiles and items are never physically deleted.',
+            description: 'Unlinks a profile from the authenticated client. If no other client references the profile, it is soft-deleted (deleted=true, deletedAt set). Profiles and items are never physically deleted.',
         ),
         new Put(
             security: "is_granted('PROFILE_EXCLUSIVE_EDIT', object)",
@@ -100,7 +99,7 @@ use Symfony\Component\TypeInfo\TypeIdentifier;
             securityMessage: 'Other clients use this profile as well, so it cannot be changed through the API.',
             normalizationContext: ['groups' => ['profile:read', 'profile:detail']],
             description: <<<'TEXT'
-            Changes this profile's network identifier — e.g. after a user renames their account — and, for RSS.app-based networks, re-links the RSS.app feed. Because RSS.app cannot re-point an existing feed, the old feed is deleted and a new one is created (or an existing feed for the new URL is adopted), then its current items are imported. The profile row and all previously imported items are preserved, so no history is lost. Send the new value as `{"identifier": "https://…"}`. Returns 422 if the identifier is empty, invalid for the network, or already used by another profile in the same network; 404 if the profile is not linked to the authenticated client.
+            Changes this profile's network identifier — e.g. after a user renames their account. The profile row and all previously imported items are preserved, so no history is lost. Send the new value as `{"identifier": "https://…"}`. Returns 422 if the identifier is empty, invalid for the network, or already used by another profile in the same network; 404 if the profile is not linked to the authenticated client.
             TEXT,
         ),
     ],
@@ -114,7 +113,7 @@ class Profile
     public const FETCH_PROVIDER_SCRAPECREATORS = 'scrapecreators';
     public const FETCH_PROVIDER_BRIGHTDATA = 'brightdata';
 
-    /** Values of fetchProvider besides null (= the network's default, RSS.app). */
+    /** Values of fetchProvider besides null (= the network's own fetcher, if it has one). */
     public const FETCH_PROVIDERS = [self::FETCH_PROVIDER_SCRAPECREATORS, self::FETCH_PROVIDER_BRIGHTDATA];
 
     /** Fetch as often as the profile posts (see FetchScheduler). */
@@ -201,14 +200,9 @@ class Profile
     #[ApiProperty(description: 'Arbitrary JSON data for network-specific configuration. Only included on the single-profile endpoint, not in collections.')]
     private ?string $additionalData = null;
 
-    #[ORM\Column(type: 'string', length: 64, nullable: true)]
-    #[Groups(['profile:detail'])]
-    #[ApiProperty(description: 'RSS.app feed ID linked to this profile (only set for RSS.app-based networks). Only included on the single-profile endpoint, not in collections.', readable: true, writable: false)]
-    private ?string $rssAppFeedId = null;
-
     #[ORM\Column(type: 'string', length: 32, nullable: true)]
     #[Groups(['profile:read', 'profile:write'])]
-    #[ApiProperty(description: 'Which service fetches this profile. `null` is the network default (RSS.app for Instagram, Threads, Facebook and Twitter); `scrapecreators` reads Instagram and Threads profiles through the ScrapeCreators API instead.', example: 'scrapecreators')]
+    #[ApiProperty(description: 'Which service fetches this profile. `null` uses the network\'s own fetcher (Mastodon, Bluesky, homepages); Instagram, Threads, Facebook pages and TikTok are only fetched with `scrapecreators` (Instagram, Threads) or `brightdata`.', example: 'scrapecreators')]
     #[Assert\Choice(choices: self::FETCH_PROVIDERS, message: 'Unbekannter Abrufdienst.')]
     private ?string $fetchProvider = null;
 
@@ -439,18 +433,6 @@ class Profile
                 ->atPath('fetchIntervalHours')
                 ->addViolation();
         }
-    }
-
-    public function getRssAppFeedId(): ?string
-    {
-        return $this->rssAppFeedId;
-    }
-
-    public function setRssAppFeedId(?string $rssAppFeedId): self
-    {
-        $this->rssAppFeedId = $rssAppFeedId;
-
-        return $this;
     }
 
     public function isSavePhotos(): bool

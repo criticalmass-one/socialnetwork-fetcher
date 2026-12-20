@@ -43,20 +43,6 @@ class ProfileRepository extends ServiceEntityRepository
         return $this->findOneBy(['network' => $network, 'identifier' => $identifier]);
     }
 
-    /** Whether another live profile reads the same RSS.app feed. */
-    public function isRssAppFeedUsedElsewhere(Profile $profile): bool
-    {
-        return 0 < (int) $this->createQueryBuilder('p')
-            ->select('COUNT(p.id)')
-            ->andWhere('p.rssAppFeedId = :feedId')
-            ->andWhere('p.deleted = false')
-            ->andWhere('p.id != :id')
-            ->setParameter('feedId', $profile->getRssAppFeedId())
-            ->setParameter('id', $profile->getId())
-            ->getQuery()
-            ->getSingleScalarResult();
-    }
-
     public function findNextFreeId(): int
     {
         $maxId = $this->createQueryBuilder('p')
@@ -65,21 +51,6 @@ class ProfileRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
 
         return ((int) $maxId) + 1;
-    }
-
-    /**
-     * @return list<Profile>
-     */
-    public function findWithRssAppFeedId(): array
-    {
-        return $this->createQueryBuilder('p')
-            ->leftJoin('p.network', 'n')
-            ->addSelect('n')
-            ->where('p.rssAppFeedId IS NOT NULL')
-            ->andWhere('p.deleted = false')
-            ->orderBy('p.identifier', 'ASC')
-            ->getQuery()
-            ->getResult();
     }
 
     /**

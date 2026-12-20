@@ -15,8 +15,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
- * Changes a profile's network identifier and, for RSS.app-based networks,
- * re-links its RSS.app feed. The new identifier is read from the request body
+ * Changes a profile's network identifier. The new identifier is read from the request body
  * ({"identifier": "…"}). The profile is loaded by the default provider, so
  * client-scoping enforces 404 for profiles the client is not linked to.
  *

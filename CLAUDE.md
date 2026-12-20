@@ -34,15 +34,6 @@ php bin/console app:client:regenerate-token <name>    # regenerate token
 php bin/console app:client:disable <name>             # disable client
 php bin/console app:client:enable <name>              # enable client
 
-php bin/console app:rssapp:sync-feed-ids              # sync RSS.app feed IDs to DB
-php bin/console app:rssapp:sync-feed-ids --dry-run    # preview without writing
-php bin/console app:rssapp:sync-feed-ids --network=instagram_profile  # only one network
-php bin/console app:rssapp:sync-feed-ids --force      # re-check profiles with existing feed IDs
-php bin/console app:rssapp:sync-feed-ids -v           # show all profiles including skipped
-php bin/console app:import-rssapp-profiles --dry-run  # match RSS.app feeds to profiles by source URL
-php bin/console app:rssapp:stale-feeds                # RSS.app profiles silent far beyond their usual rhythm
-php bin/console app:rssapp:stale-feeds --fail-on-stale --network=instagram_profile  # exit 1 if any (monitoring)
-
 php bin/console app:brightdata:sync                   # import finished Bright Data collections, request due profiles (own cron)
 php bin/console app:brightdata:sync --dry-run         # list due profiles without requesting
 
@@ -81,9 +72,8 @@ Network fetchers are auto-discovered: any class implementing `NetworkFeedFetcher
 ### Network Fetcher Types
 
 - **Direct API fetchers**: `MastodonFeedFetcher`, `BlueskyFeedFetcher`, `HomepageFeedFetcher` — each extends `AbstractNetworkFeedFetcher` and calls the network's API directly
-- **RSS.app-based fetchers**: `FacebookFeedFetcher`, `InstagramFeedFetcher`, `ThreadFeedFetcher`, `TwitterFeedFetcher`, `TikTokFeedFetcher` — extend `RssApp\Fetcher` (abstract), which proxies through RSS.app's API
-
-- **ScrapeCreators-based fetchers**: `InstagramScrapeCreatorsFeedFetcher`, `ThreadsScrapeCreatorsFeedFetcher` — extend `ScrapeCreators\Fetcher` and read the paid ScrapeCreators API. They share the network identifier with the RSS.app fetcher; which one takes a profile is decided in `supports()` by `Profile.fetchProvider` (`null` = RSS.app, `scrapecreators`). See "ScrapeCreators" below.
+- **ScrapeCreators-based fetchers**: `InstagramScrapeCreatorsFeedFetcher`, `ThreadsScrapeCreatorsFeedFetcher` — extend `ScrapeCreators\Fetcher` and read the paid ScrapeCreators API. They only take profiles with `Profile.fetchProvider = scrapecreators`.
+- **No fetcher for `fetchProvider = null`** on Instagram, Threads, Facebook, Twitter and TikTok since RSS.app was removed (21.12.2026): such profiles are skipped by the fetch run. Bright Data profiles go through `app:brightdata:sync` instead. See "ScrapeCreators" below.
 
 ### Each Network Fetcher Directory Contains
 
@@ -142,7 +132,6 @@ Profiles can opt into automatic photo/video downloads via `savePhotos` and `save
 - Item entity stores `photoPaths` (JSON array of relative paths), `videoPath` (string), `mediaStatus`, `mediaError`
 - **Video-only failures** (photos saved, video failed) keep `mediaStatus=completed` with the video error in `mediaError`; the item detail page surfaces it as an amber "Video fehlgeschlagen" warning so a missing video isn't mistaken for success.
 - **Instagram media is largely un-fetchable server-side** (Instagram blocks datacenter IPs); use the browser Media Upload path (see "Browser Media Upload"). Keep `yt-dlp` on the nightly channel.
-- **RSS.app client** (`src/RssApp/RssApp.php`) retries HTTP 429 with bounded backoff (honours `Retry-After`, gives up rather than blocking a request too long) — see `WebPushSender`/`RssApp` for the pattern. RSS.app networks are polled per the network `cron_expression`.
 
 ### Video Transcription System
 
@@ -176,7 +165,6 @@ RSS.app keeps deactivating Instagram feeds, so Instagram and Threads can be read
 - **Cost guard**: billed per returned post, rows without posts are free. Start date = last success − 1 day (at most 90 days), 100 posts per profile, and the ids of posts we already have from that period go along as `posts_to_not_include` (`PostConverter::knownPostId()`: Instagram decodes the shortcode, so RSS.app items work too; Facebook reads `facebook.com/<post_id>` or `raw.id`; TikTok the number in `/video/<id>`). **Threads** rejects `posts_to_not_include` (and `url`/`num_of_posts`: it takes only `profile_url` and dates), so its overlap is billed — negligible at its volume. Excluded posts are not billed (tested 20.12.2026), so the interval (default 6 h) does not change the cost. A failed request counts as an attempt.
 - **`SnapshotImporter`** — `error_code` is `dead_page` for quiet, private and deleted accounts alike; only the message ("… for the specified period") marks a quiet one as success. `lastFetchSuccessDateTime` is the time of the request. Media is queued (`mediaStatus=pending`).
 - **`PostConverter`** — Instagram uses the same permalink form as RSS.app. Facebook's `pfbid` URLs are unstable: new items use `https://www.facebook.com/<post_id>` as `uniqueIdentifier`, existing ones are matched by profile and publishing second and keep theirs. Text and pictures of shared posts come from `original_post`. Threads uses RSS.app's `https://threads.net/@<name>/post/<code>`, TikTok `https://www.tiktok.com/@<name>/video/<id>`. A TikTok video entry names the post, not the expiring CDN file, so yt-dlp fetches it.
-- **Trap**: switching a Facebook page back to RSS.app duplicates the posts that Bright Data created.
 
 ### Per-Profile Fetch Rhythm
 
@@ -195,12 +183,11 @@ RSS.app keeps deactivating Instagram feeds, so Instagram and Threads can be read
 
 ### Changing a Profile Identifier
 
-When an account is renamed (e.g. a new Instagram username), the profile's `identifier` can be changed while preserving the profile row and all its items. RSS.app cannot re-point an existing feed to a new source URL (PATCH only edits title/description/icon), so for RSS.app-based networks the old feed is deleted and a fresh one created (or an already-existing feed for the new URL is adopted), then its current items are imported.
+When an account is renamed (e.g. a new Instagram username), the profile's `identifier` can be changed while preserving the profile row and all its items.
 
-- **`IdentifierChanger`** (`src/Profile/`) — shared orchestration: validates the new identifier (non-empty, matches `Network.profileUrlPattern`, not already used by another profile in the same network — throws `IdentifierChangeException` otherwise), sets it, calls `FeedRegistrar::relinkRssAppFeed()`, flushes. Returns an `IdentifierChangeResult` describing the outcome.
-- **`FeedRegistrar::relinkRssAppFeed(Profile)`** — the RSS.app side: deletes the old feed (best-effort), creates/links the new feed for the (already updated) identifier, imports its items. Non-RSS networks return `identifierOnly()`; a failed feed re-creation returns `relinkFailed()` (identifier stays changed, `rssAppFeedId` cleared — re-register manually).
+- **`IdentifierChanger`** (`src/Profile/`) — shared orchestration: validates the new identifier (non-empty, matches `Network.profileUrlPattern`, not already used by another profile in the same network — throws `IdentifierChangeException` otherwise), sets it, flushes. Returns whether the identifier changed.
 - **Web UI**: "Identifier ändern" card on the profile show page → `POST /profiles/{id}/change-identifier` (`ProfileController::changeIdentifier`).
-- **API**: `POST /api/profiles/{id}/change-identifier` (body `{"identifier": "…"}`) via `ProfileChangeIdentifierProcessor` (200, client-scoped; 422 on invalid/duplicate identifier). The generic `PATCH`/`PUT` still change `identifier` as a plain field **without** RSS.app re-linking — use the dedicated action to re-link.
+- **API**: `POST /api/profiles/{id}/change-identifier` (body `{"identifier": "…"}`) via `ProfileChangeIdentifierProcessor` (200, client-scoped; 422 on invalid/duplicate identifier). The generic `PATCH`/`PUT` change `identifier` as a plain field without the duplicate check.
 
 ### Public Group Page
 
@@ -250,7 +237,6 @@ workaround pushes media in from a logged-in browser (residential IP).
 ### Creating Profiles & Network Detection
 
 - **New-profile form** (`/profiles/new`): only the identifier is required. The numeric `id` (not auto-generated — imported profiles keep their criticalmass.in id) is assigned via `ProfileRepository::findNextFreeId()`, and the network is auto-detected via **`NetworkDetector`** (`src/Profile/`), which matches the identifier against each `Network.profileUrlPattern` — the catch-all `homepage` network is only a fallback so real Instagram/Facebook/... URLs resolve to their actual network. Ambiguous/unknown → the network dropdown stays available for a manual pick.
-- **Manual RSS.app feed id**: the "RSS.app-Feed-ID" card on the profile show page (`POST /profiles/{id}/rss-app-feed-id`) sets `rssAppFeedId` by hand (from the RSS.app dashboard) without any API call — used when automatic registration hits HTTP 429.
 
 ### Serializer
 
@@ -336,7 +322,7 @@ The app can run as a standalone instance that imports data from the criticalmass
 
 ## Environment Variables
 
-Key vars in `.env`: `CRITICALMASS_HOSTNAME` (API base URL), `RSS_APP_API_KEY`, `RSS_APP_API_SECRET`, `WEB_ADMIN_USERNAME`, `WEB_ADMIN_PASSWORD_HASH`, `DATABASE_URL`, `WHISPER_CLI_PATH`/`WHISPER_MODEL_PATH`/`WHISPER_LANGUAGE` (video transcription; empty model path disables it), `YT_DLP_COOKIES_FILE`. Added since: `DEFAULT_URI` (absolute URLs in CLI/cron contexts — set to the public origin; drives `framework.router.default_uri`), `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT` (web push; empty disables it), `MEDIA_UPLOAD_TOKEN` (bearer for `POST /media-upload`; empty disables the endpoint), `WEBAUTHN_RP_ID`/`WEBAUTHN_ORIGIN` (passkeys: hostname and full origin of the Web UI), `SCRAPECREATORS_API_KEY` (ScrapeCreators fetchers; empty makes switched profiles fail with a clear message), `BRIGHTDATA_API_KEY` (same for Bright Data). Real secrets live in `.env.local` (prod) / `.env.test` uses dummies. Binds are in `services.yaml` (`$criticalmassHostname`, `$vapidPublicKey`, `$mediaUploadToken`, `$appSecret` = `%kernel.secret%`, …).
+Key vars in `.env`: `CRITICALMASS_HOSTNAME` (API base URL), `WEB_ADMIN_USERNAME`, `WEB_ADMIN_PASSWORD_HASH`, `DATABASE_URL`, `WHISPER_CLI_PATH`/`WHISPER_MODEL_PATH`/`WHISPER_LANGUAGE` (video transcription; empty model path disables it), `YT_DLP_COOKIES_FILE`. Added since: `DEFAULT_URI` (absolute URLs in CLI/cron contexts — set to the public origin; drives `framework.router.default_uri`), `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT` (web push; empty disables it), `MEDIA_UPLOAD_TOKEN` (bearer for `POST /media-upload`; empty disables the endpoint), `WEBAUTHN_RP_ID`/`WEBAUTHN_ORIGIN` (passkeys: hostname and full origin of the Web UI), `SCRAPECREATORS_API_KEY` (ScrapeCreators fetchers; empty makes switched profiles fail with a clear message), `BRIGHTDATA_API_KEY` (same for Bright Data). Real secrets live in `.env.local` (prod) / `.env.test` uses dummies. Binds are in `services.yaml` (`$criticalmassHostname`, `$vapidPublicKey`, `$mediaUploadToken`, `$appSecret` = `%kernel.secret%`, …).
 
 ## Local Development
 
@@ -390,8 +376,7 @@ Produktion stehen bewusst nicht hier, weil dieses Repo öffentlich ist.** Sie st
   `Version20260723120000` ist auf keiner der beiden Plattformen getestet. Das ist nicht dringend: Der API-Anlageweg
   funktioniert.
 - **Schreibvarianten derselben URL erzeugen Dubletten** (`instagram.com` gegenüber `www.instagram.com`,
-  abschließender Schrägstrich). Ein POST mit der anderen Schreibweise legt ein zweites Profil an und, bei
-  RSS.app-Netzen, einen zweiten Feed. Vor Massenanlagen nach beiden Varianten suchen.
+  abschließender Schrägstrich). Ein POST mit der anderen Schreibweise legt ein zweites Profil an. Vor Massenanlagen nach beiden Varianten suchen.
 
 ## Clients: Wer nichts verknüpft hat, sieht nichts
 
@@ -415,33 +400,25 @@ Produktion stehen bewusst nicht hier, weil dieses Repo öffentlich ist.** Sie st
 - **Sperre je Netzwerk** (PR #134, `symfony/lock`, `LOCK_DSN=flock`): Läuft ein Netzwerk noch, wird es in
   dieser Minute übersprungen. **Die Cron-Zeile nie in ein globales `flock` packen.** Verpasste Minuten
   holt niemand nach, Instagram und Threads fielen sonst hinter langen Facebook-Läufen aus.
-- Die RSS.app-Netze laufen versetzt alle 15 Minuten: Instagram :00, Facebook-Seiten :05, Threads :10.
-  `facebook_page` ist mit über 1.200 Profilen die größte Last. Bei 429 von RSS.app Facebook zuerst auf stündlich
-  zurückdrehen.
 - `autoFetch = false` wird seit PR #141 auf allen Abrufwegen beachtet.
 - **Zustand richtig lesen:** `lastFetchSuccessDateTime` wird bei jedem Lauf überschrieben. Gesunde Profile tragen
   also alle den letzten Lauf, ein alter Erfolgsstempel heißt „schlägt seitdem fehl“. Zahlen von vor PR #135
   (01.11.2026) schönen die Lage: Profile ohne RSS.app-Feed sprangen jeden zweiten Lauf zurück auf „Erfolg“.
 
-## RSS.app
+## RSS.app — entfernt am 21.12.2026
 
-- RSS.app **deaktiviert laufend Feeds**, vor allem bei Instagram. Seit PR #135 ist ein deaktivierter Feed ein
-  Abruffehler. PR #136 erkennt Feeds, die still nichts mehr liefern (`app:rssapp:stale-feeds`). PR #137
-  überspringt Beiträge ohne Datum, statt das ganze Profil scheitern zu lassen. PR #138 cacht die Feed-Liste.
-- Die Feed-ID steht in der eigenen Spalte `rss_app_feed_id` (früher in `additional_data`). Eine alte ID
-  einzutragen hilft nicht: Der Abruf prüft, ob der Feed bei RSS.app noch existiert.
-- **Das Kontingent ist knapp.** Rund 1.400 Profile haben keinen Feed, die meisten bei Facebook. Instagram-Profile
-  lassen sich auch ohne Feed-ID abrufen, wenn sie auf ScrapeCreators umgestellt sind.
-- RSS.app kann einen Feed nicht auf eine neue Adresse umbiegen, daher `IdentifierChanger` (Feed löschen und neu
-  anlegen, siehe oben).
-- Aufräumaktionen werden in `docs/profile-migrations/` protokolliert (Beispiel 24.05.2026: 131 tote Feeds
-  gelöscht, Nachfolgeprofile auf Bluesky/Mastodon angelegt).
+Das Abo lief am 21.12.2026 aus. Code, Befehle (`app:rssapp:*`, `app:import-rssapp-profiles`), Admin-Seiten,
+`RSS_APP_*` und die Spalte `profile.rss_app_feed_id` sind weg (Sicherung der Feed-IDs auf server2 unter
+`/root/datenpflege-20261221/`). Ältere Beiträge tragen weiter RSS.app-Rohdaten in `raw`; `MediaUrlExtractor` liest
+sie noch, und die Permalinks der neuen Anbieter haben bewusst dieselbe Form, damit nichts doppelt angelegt wird.
+Profile mit `fetch_provider = NULL` auf Instagram, Threads, Facebook, Twitter und TikTok werden nicht mehr abgerufen.
+Aufräumaktionen von früher stehen in `docs/profile-migrations/`.
 
 ## Abschied von RSS.app: Bright Data
 
 **Stand 20.12.2026, abends: umgestellt.** Alle aktiven Instagram-Profile (auch die 52 von ScrapeCreators) und alle
 echten Facebook-Seiten laufen über Bright Data (PR #156, #157). Erster Lauf: 52 Profile, 358 Beiträge nachgeholt, Medien
-vom Server ladbar. Veranstaltungs- und Gruppen-Links in `facebook_page` blieben bei RSS.app.
+vom Server ladbar. Veranstaltungs- und Gruppen-Links in `facebook_page` werden seit dem Ende von RSS.app nicht mehr abgerufen.
 
 Bright Data hat Instagram und Facebook übernommen, statt dass ein ScrapeCreators-Paket gekauft wurde.
 Im Test lieferte es 57 von 59 Facebook-Beiträgen (20 Seiten) und 67 von 72 Instagram-Beiträgen (20 Profile); fast
@@ -458,11 +435,10 @@ Antworten ohne Beiträge (ruhige, private, gelöschte Konten) werden nicht berec
   Threads-Dataset: `discover_by=profile` mit `profile_url`, ohne Ausschlussliste.
 - Nicht getestet: Twitter, Facebook-Gruppen.
 
-## ScrapeCreators (bisheriger Plan)
+## ScrapeCreators (bisheriger Plan, überholt durch Bright Data)
 
-Ziel ist, RSS.app ganz zu kündigen. Ersatz für Instagram und Threads ist ScrapeCreators (1 Credit je Abruf,
-47 $ für 25.000 Credits). Umgeschaltet wird **je Profil** über `profile.fetch_provider` (`NULL` = RSS.app,
-`scrapecreators`). **`fetchSource` ist etwas anderes** (Quelltext laden).
+Ersatz für Instagram und Threads ist ScrapeCreators (1 Credit je Abruf,
+47 $ für 25.000 Credits). Umgeschaltet wird **je Profil** über `profile.fetch_provider` (`scrapecreators`). **`fetchSource` ist etwas anderes** (Quelltext laden).
 
 1. Fetcher für Instagram und Threads: erledigt (PRs #142–#144).
 2. Probebetrieb: Am 17.11.2026 wurden die 52 Instagram-Profile mit deaktiviertem Feed umgestellt. Erster Lauf:

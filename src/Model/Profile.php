@@ -16,7 +16,6 @@ class Profile
     protected bool $savePhotos = false;
     protected bool $saveVideos = false;
     protected ?string $additionalData = null;
-    protected ?string $rssAppFeedId = null;
     protected ?string $fetchProvider = null;
     protected ?string $fetchMode = null;
     protected ?int $fetchIntervalHours = null;
@@ -172,18 +171,6 @@ class Profile
         }
 
         $this->additionalData = $additionalData;
-
-        return $this;
-    }
-
-    public function getRssAppFeedId(): ?string
-    {
-        return $this->rssAppFeedId;
-    }
-
-    public function setRssAppFeedId(?string $rssAppFeedId): self
-    {
-        $this->rssAppFeedId = $rssAppFeedId;
 
         return $this;
     }
