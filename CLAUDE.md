@@ -438,7 +438,7 @@ Produktion stehen bewusst nicht hier, weil dieses Repo öffentlich ist.** Sie st
 **Stand 20.12.2026:** Bright Data soll Instagram und Facebook übernehmen, statt ein ScrapeCreators-Paket zu kaufen.
 Im Test lieferte es 57 von 59 Facebook-Beiträgen (20 Seiten) und 67 von 72 Instagram-Beiträgen (20 Profile); fast
 alle Lücken lagen nur an der Testgrenze je Profil. 5.000 Datensätze im Monat sind frei, danach 1,50 $ je 1.000.
-Ob Antworten ohne Beiträge zählen, ist noch offen.
+Antworten ohne Beiträge (ruhige, private, gelöschte Konten) werden nicht berechnet: Am 20.12.2026 zählte Bright Data genau die gelieferten Beiträge als abrechenbar (277), die 10 Fehlerzeilen nicht.
 
 - Die ScrapeCreators-Credits sind seit dem 18.11.2026 aufgebraucht, die 52 umgestellten Profile stehen seitdem.
   Sie sollen zuerst zu Bright Data wechseln; die Lücke wird dabei nachgeholt (Startdatum = letzter Erfolg).
