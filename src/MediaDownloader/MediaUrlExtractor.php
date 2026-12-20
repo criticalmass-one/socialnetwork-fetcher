@@ -31,7 +31,7 @@ class MediaUrlExtractor
             return [];
         }
 
-        // ScrapeCreators format: direct CDN links, one entry per picture/video.
+        // ScrapeCreators/Bright Data format: direct CDN links, one entry per picture/video.
         // A video contributes its cover so video-only posts still get a picture.
         if ($this->isDirectMediaPayload($data)) {
             $urls = [];
@@ -106,7 +106,7 @@ class MediaUrlExtractor
             return null;
         }
 
-        // ScrapeCreators names the video file itself, so nothing has to be
+        // ScrapeCreators and Bright Data name the video file itself, so nothing has to be
         // probed through the (server-side blocked) Instagram permalink.
         $data = json_decode((string) $item->getRaw(), true);
 
@@ -131,7 +131,7 @@ class MediaUrlExtractor
 
     /**
      * True when the item's raw payload already carries direct media URLs
-     * (ScrapeCreators). Such items need no yt-dlp extraction from the permalink.
+     * (ScrapeCreators, Bright Data). Such items need no yt-dlp extraction from the permalink.
      */
     public function hasDirectMedia(Item $item): bool
     {
@@ -142,7 +142,7 @@ class MediaUrlExtractor
 
     private function isDirectMediaPayload(array $data): bool
     {
-        return ($data['provider'] ?? null) === 'scrapecreators' && is_array($data['media'] ?? null);
+        return in_array($data['provider'] ?? null, ['scrapecreators', 'brightdata'], true) && is_array($data['media'] ?? null);
     }
 
     private function rawContainsVideo(Item $item): bool

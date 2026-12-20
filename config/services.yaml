@@ -19,6 +19,8 @@ services:
             $rssAppApiSecret: '%env(RSS_APP_API_SECRET)%'
             $scrapeCreatorsApiKey: '%env(SCRAPECREATORS_API_KEY)%'
             $scrapeCreatorsMinIntervalHours: '%env(int:SCRAPECREATORS_MIN_INTERVAL_HOURS)%'
+            $brightDataApiKey: '%env(BRIGHTDATA_API_KEY)%'
+            $brightDataMinIntervalHours: '%env(int:BRIGHTDATA_MIN_INTERVAL_HOURS)%'
             $smartFetchMinHours: '%env(int:SMART_FETCH_MIN_HOURS)%'
             $smartFetchMaxHours: '%env(int:SMART_FETCH_MAX_HOURS)%'
             $webAdminUsername: '%env(WEB_ADMIN_USERNAME)%'
@@ -61,6 +63,9 @@ services:
 
     App\ScrapeCreators\ScrapeCreatorsInterface:
         alias: App\ScrapeCreators\ScrapeCreators
+
+    App\BrightData\BrightDataInterface:
+        alias: App\BrightData\BrightData
 
     App\FeedFetcher\FeedFetcherInterface:
         alias: App\FeedFetcher\FeedFetcher
