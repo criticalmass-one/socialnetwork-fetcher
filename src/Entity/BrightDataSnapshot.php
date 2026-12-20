@@ -1,0 +1,124 @@
+<?php declare(strict_types=1);
+
+namespace App\Entity;
+
+use App\Repository\BrightDataSnapshotRepository;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * One collection at Bright Data: requested for many profiles of a network at
+ * once, finished minutes later and then imported by a following run.
+ */
+#[ORM\Table(name: 'bright_data_snapshot')]
+#[ORM\Index(name: 'idx_bds_status', columns: ['status'])]
+#[ORM\Entity(repositoryClass: BrightDataSnapshotRepository::class)]
+class BrightDataSnapshot
+{
+    /** Stored before the request, so a crash in between never orders twice. */
+    public const STATUS_REQUESTING = 'requesting';
+    public const STATUS_RUNNING = 'running';
+    public const STATUS_IMPORTED = 'imported';
+    public const STATUS_FAILED = 'failed';
+    public const OPEN_STATUSES = [self::STATUS_REQUESTING, self::STATUS_RUNNING];
+
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column(type: Types::INTEGER)]
+    private ?int $id = null;
+
+    #[ORM\Column(name: 'snapshot_id', type: Types::STRING, length: 64, nullable: true)]
+    private ?string $snapshotId = null;
+
+    #[ORM\Column(type: Types::STRING, length: 16)]
+    private string $status = self::STATUS_REQUESTING;
+
+    /** Returned rows including error rows, the closest figure to what is billed. */
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    private ?int $records = null;
+
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $error = null;
+
+    #[ORM\Column(name: 'finished_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $finishedAt = null;
+
+    /**
+     * @param array<int, string> $profileUrls profile id => requested URL
+     */
+    public function __construct(
+        #[ORM\Column(type: Types::STRING, length: 64)]
+        private string $network,
+        #[ORM\Column(name: 'profile_urls', type: Types::JSON)]
+        private array $profileUrls,
+        #[ORM\Column(name: 'requested_at', type: Types::DATETIME_IMMUTABLE)]
+        private \DateTimeImmutable $requestedAt,
+    ) {
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getSnapshotId(): ?string
+    {
+        return $this->snapshotId;
+    }
+
+    public function getNetwork(): string
+    {
+        return $this->network;
+    }
+
+    /** @return array<int, string> */
+    public function getProfileUrls(): array
+    {
+        return $this->profileUrls;
+    }
+
+    public function getRequestedAt(): \DateTimeImmutable
+    {
+        return $this->requestedAt;
+    }
+
+    public function getFinishedAt(): ?\DateTimeImmutable
+    {
+        return $this->finishedAt;
+    }
+
+    public function getStatus(): string
+    {
+        return $this->status;
+    }
+
+    public function getRecords(): ?int
+    {
+        return $this->records;
+    }
+
+    public function getError(): ?string
+    {
+        return $this->error;
+    }
+
+    public function markRunning(string $snapshotId): void
+    {
+        $this->snapshotId = $snapshotId;
+        $this->status = self::STATUS_RUNNING;
+    }
+
+    public function markImported(int $records, \DateTimeImmutable $now): void
+    {
+        $this->records = $records;
+        $this->status = self::STATUS_IMPORTED;
+        $this->finishedAt = $now;
+    }
+
+    public function markFailed(string $error, \DateTimeImmutable $now): void
+    {
+        $this->error = $error;
+        $this->status = self::STATUS_FAILED;
+        $this->finishedAt = $now;
+    }
+}

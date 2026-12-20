@@ -112,9 +112,10 @@ use Symfony\Component\TypeInfo\TypeIdentifier;
 class Profile
 {
     public const FETCH_PROVIDER_SCRAPECREATORS = 'scrapecreators';
+    public const FETCH_PROVIDER_BRIGHTDATA = 'brightdata';
 
     /** Values of fetchProvider besides null (= the network's default, RSS.app). */
-    public const FETCH_PROVIDERS = [self::FETCH_PROVIDER_SCRAPECREATORS];
+    public const FETCH_PROVIDERS = [self::FETCH_PROVIDER_SCRAPECREATORS, self::FETCH_PROVIDER_BRIGHTDATA];
 
     /** Fetch as often as the profile posts (see FetchScheduler). */
     public const FETCH_MODE_SMART = 'smart';

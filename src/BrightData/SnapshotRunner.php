@@ -1,0 +1,230 @@
+<?php declare(strict_types=1);
+
+namespace App\BrightData;
+
+use App\Entity\BrightDataSnapshot;
+use App\Entity\Profile;
+use App\FeedFetcher\FetchScheduler;
+use App\Repository\BrightDataSnapshotRepository;
+use App\Repository\ProfileRepository;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
+
+/**
+ * Fetches all profiles with fetchProvider=brightdata. A collection takes
+ * minutes, so nothing waits for it: one run requests it, a later one imports it.
+ */
+class SnapshotRunner
+{
+    /** A collection that is not done after this time is given up. */
+    private const MAX_AGE_HOURS = 24;
+
+    /** Posts are requested from this many days before the last success … */
+    private const OVERLAP_DAYS = 1;
+
+    /** … but at most this far back, and this far for a profile without success. */
+    private const MAX_DAYS_BACK = 90;
+    private const FIRST_FETCH_DAYS = 30;
+
+    /** Keeps a daily profile in its slot, see FetchScheduler. */
+    private const GRACE_MINUTES = 15;
+
+    public function __construct(
+        private readonly BrightDataInterface $brightData,
+        private readonly SnapshotImporter $importer,
+        private readonly BrightDataSnapshotRepository $snapshotRepository,
+        private readonly ProfileRepository $profileRepository,
+        private readonly FetchScheduler $fetchScheduler,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly LoggerInterface $logger,
+        private readonly int $brightDataMinIntervalHours = 24,
+    ) {
+    }
+
+    /**
+     * Imports every finished collection.
+     *
+     * @return list<array{snapshot: BrightDataSnapshot, newItems: int}> collections closed in this run
+     */
+    public function collect(\DateTimeImmutable $now): array
+    {
+        $closed = [];
+
+        foreach ($this->snapshotRepository->findOpen() as $snapshot) {
+            $newItems = 0;
+
+            try {
+                $records = $this->loadRecords($snapshot);
+
+                if ($records !== null) {
+                    $newItems = $this->importer->import($snapshot, $records);
+                    $snapshot->markImported(count($records), $now);
+                } elseif ($snapshot->getRequestedAt() < $now->modify(sprintf('-%d hours', self::MAX_AGE_HOURS))) {
+                    $this->fail($snapshot, 'Sammelabruf wurde nicht fertig.', $now);
+                } else {
+                    continue;
+                }
+            } catch (BrightDataSnapshotFailedException $e) {
+                $this->fail($snapshot, $e->getMessage(), $now);
+            } catch (BrightDataException $e) {
+                // Not readable right now; the collection is paid for, so try again
+                // on the next run until it is too old.
+                $this->logger->warning(sprintf('Bright Data, Sammelabruf %s: %s', $snapshot->getSnapshotId(), $e->getMessage()));
+
+                if ($snapshot->getRequestedAt() >= $now->modify(sprintf('-%d hours', self::MAX_AGE_HOURS))) {
+                    continue;
+                }
+
+                $this->fail($snapshot, $e->getMessage(), $now);
+            }
+
+            $this->entityManager->flush();
+            $closed[] = ['snapshot' => $snapshot, 'newItems' => $newItems];
+        }
+
+        return $closed;
+    }
+
+    /** @return list<Profile> */
+    public function findDue(\DateTimeImmutable $now): array
+    {
+        $busy = $this->busyProfileIds();
+
+        $profiles = array_values(array_filter(
+            $this->profileRepository->findBy([
+                'fetchProvider' => Profile::FETCH_PROVIDER_BRIGHTDATA,
+                'autoFetch' => true,
+                'deleted' => false,
+            ], ['id' => 'ASC']),
+            fn (Profile $profile): bool => !isset($busy[$profile->getId()])
+                && ($profile->getFetchMode() !== null || $this->isDefaultIntervalOver($profile, $now)),
+        ));
+
+        return $this->fetchScheduler->filterDue($profiles, $now);
+    }
+
+    /**
+     * Requests one collection per network. Profiles already waiting for a
+     * result are left out, so nothing is ordered twice.
+     *
+     * A failed request counts as an attempt: whether Bright Data accepted it is
+     * unknown after a timeout, and retrying every run could bill it every run.
+     *
+     * @param list<Profile> $profiles
+     *
+     * @return list<BrightDataSnapshot>
+     */
+    public function request(array $profiles, \DateTimeImmutable $now): array
+    {
+        $busy = $this->busyProfileIds();
+        $byNetwork = [];
+
+        foreach ($profiles as $profile) {
+            if (isset($busy[$profile->getId()])) {
+                continue;
+            }
+
+            $network = (string) $profile->getNetwork()?->getIdentifier();
+
+            if (!in_array($network, BrightDataInterface::NETWORKS, true)) {
+                $this->importer->markFailed($profile, sprintf('Netzwerk "%s" wird nicht unterstützt.', $network), $now);
+                continue;
+            }
+
+            $byNetwork[$network][] = $profile;
+        }
+
+        $snapshots = [];
+
+        foreach ($byNetwork as $network => $group) {
+            $urls = [];
+            $inputs = [];
+
+            foreach ($group as $profile) {
+                $urls[$profile->getId()] = (string) $profile->getIdentifier();
+                $inputs[] = [
+                    'url' => (string) $profile->getIdentifier(),
+                    'since' => $this->startDate($profile, $now),
+                    'until' => $now,
+                ];
+            }
+
+            $snapshot = new BrightDataSnapshot($network, $urls, $now);
+            $this->entityManager->persist($snapshot);
+            $this->entityManager->flush();
+
+            try {
+                $snapshot->markRunning($this->brightData->trigger($network, $inputs));
+            } catch (BrightDataException $e) {
+                $this->fail($snapshot, $e->getMessage(), $now);
+            }
+
+            $this->entityManager->flush();
+            $snapshots[] = $snapshot;
+        }
+
+        $this->entityManager->flush();
+
+        return $snapshots;
+    }
+
+    /** @return list<array<string, mixed>>|null null while the collection is not finished */
+    private function loadRecords(BrightDataSnapshot $snapshot): ?array
+    {
+        $snapshotId = $snapshot->getSnapshotId();
+
+        return $snapshotId !== null && $this->brightData->isReady($snapshotId)
+            ? $this->brightData->download($snapshotId)
+            : null;
+    }
+
+    private function fail(BrightDataSnapshot $snapshot, string $error, \DateTimeImmutable $now): void
+    {
+        $this->logger->error(sprintf('Bright Data, Sammelabruf %s: %s', $snapshot->getSnapshotId() ?? '(ohne Nummer)', $error));
+        $snapshot->markFailed($error, $now);
+
+        foreach (array_keys($snapshot->getProfileUrls()) as $profileId) {
+            $profile = $this->profileRepository->find($profileId);
+
+            if ($profile !== null) {
+                $this->importer->markFailed($profile, $error, $snapshot->getRequestedAt());
+            }
+        }
+    }
+
+    /** @return array<int, true> */
+    private function busyProfileIds(): array
+    {
+        $ids = [];
+
+        foreach ($this->snapshotRepository->findOpen() as $snapshot) {
+            $ids += array_fill_keys(array_keys($snapshot->getProfileUrls()), true);
+        }
+
+        return $ids;
+    }
+
+    private function isDefaultIntervalOver(Profile $profile, \DateTimeImmutable $now): bool
+    {
+        $lastAttempt = max($profile->getLastFetchSuccessDateTime(), $profile->getLastFetchFailureDateTime());
+
+        return $lastAttempt === null || $lastAttempt <= $now->modify(sprintf(
+            '-%d minutes',
+            max(0, $this->brightDataMinIntervalHours * 60 - self::GRACE_MINUTES),
+        ));
+    }
+
+    private function startDate(Profile $profile, \DateTimeImmutable $now): \DateTimeImmutable
+    {
+        $lastSuccess = $profile->getLastFetchSuccessDateTime();
+
+        if ($lastSuccess === null) {
+            return $now->modify(sprintf('-%d days', self::FIRST_FETCH_DAYS));
+        }
+
+        return max(
+            \DateTimeImmutable::createFromInterface($lastSuccess)->modify(sprintf('-%d days', self::OVERLAP_DAYS)),
+            $now->modify(sprintf('-%d days', self::MAX_DAYS_BACK)),
+        );
+    }
+}
