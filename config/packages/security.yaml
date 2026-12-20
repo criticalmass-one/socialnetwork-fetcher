@@ -49,6 +49,16 @@ security:
                 path: /
             custom_authenticators:
                 - App\Security\WebTokenAuthenticator
+            # Passkey login for the configured admin only: the ceremony never asks
+            # the client token provider. Profiles are in webauthn.yaml.
+            webauthn:
+                user_provider: App\Security\WebUserProvider
+                authentication:
+                    routes:
+                        options_path: /login/passkey/options
+                        result_path: /login/passkey
+                success_handler: App\Security\PasskeyLoginSuccessHandler
+                failure_handler: App\Security\PasskeyLoginFailureHandler
             login_throttling:
                 max_attempts: 5
                 interval: '15 minutes'
@@ -66,6 +76,9 @@ security:
         # Browser media-upload endpoint: authenticated by its own bearer token in
         # the controller, so it is opened here (the admin catch-all would 302 it).
         - { path: ^/media-upload, roles: PUBLIC_ACCESS }
+        # Passkeys belong to the admin. Covered by the catch-all below as well, but
+        # a client must never get here, so the rule is spelled out.
+        - { path: ^/settings/passkeys, roles: ROLE_ADMIN }
         # Group management is available to both admins and client-token users.
         - { path: ^/groups, roles: ROLE_GROUP_MANAGER }
         - { path: ^/, roles: ROLE_ADMIN }

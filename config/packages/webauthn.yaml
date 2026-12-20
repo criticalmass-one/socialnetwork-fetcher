@@ -1,0 +1,34 @@
+# Passkeys (WebAuthn) for the Web UI admin. The login itself is the "webauthn"
+# authenticator of the "main" firewall (security.yaml).
+webauthn:
+    credential_repository: App\Repository\PasskeyRepository
+    user_repository: App\Security\PasskeyUserEntityRepository
+    allowed_origins: ['%env(WEBAUTHN_ORIGIN)%']
+
+    creation_profiles:
+        default:
+            rp:
+                id: '%env(WEBAUTHN_RP_ID)%'
+            authenticator_selection_criteria:
+                # The passkey names its owner and replaces the password,
+                # so the device has to verify the person.
+                resident_key: required
+                user_verification: required
+            public_key_credential_parameters: [-7, -257] # ES256, RS256
+            attestation_conveyance: none
+
+    request_profiles:
+        default:
+            rp_id: '%env(WEBAUTHN_RP_ID)%'
+            user_verification: required
+
+    controllers:
+        enabled: true
+        creation:
+            # ROLE_ADMIN only, see access_control in security.yaml.
+            settings:
+                options_path: /settings/passkeys/options
+                result_path: /settings/passkeys
+                user_entity_guesser: Webauthn\Bundle\Security\Guesser\CurrentUserEntityGuesser
+                success_handler: App\Security\PasskeyCreatedHandler
+                failure_handler: App\Security\PasskeyRegistrationFailureHandler

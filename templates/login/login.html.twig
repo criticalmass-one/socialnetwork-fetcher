@@ -58,6 +58,20 @@
                             <i class="fas fa-sign-in-alt me-1"></i>Sign in
                         </button>
                     </form>
+
+                    <div data-controller="passkey-login"
+                         data-passkey-login-options-url-value="{{ path('app_login') }}/passkey/options"
+                         data-passkey-login-result-url-value="{{ path('app_login') }}/passkey"
+                         hidden>
+                        <div class="text-center text-muted small my-3">oder</div>
+                        <button type="button" class="btn btn-secondary w-100"
+                                data-passkey-login-target="button"
+                                data-action="passkey-login#login">
+                            <i class="fas fa-fingerprint me-1"></i>Mit Passkey anmelden
+                        </button>
+                        <div class="alert alert-danger mt-3 mb-0" role="alert"
+                             data-passkey-login-target="error" hidden></div>
+                    </div>
                 </div>
 
                 <div class="tab-pane fade" id="pane-client-token" role="tabpanel">
