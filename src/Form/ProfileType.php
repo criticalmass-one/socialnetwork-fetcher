@@ -52,8 +52,11 @@ class ProfileType extends AbstractType
                 'label' => 'Abrufdienst',
                 'required' => false,
                 'placeholder' => 'Standard des Netzwerks (RSS.app)',
-                'choices' => ['ScrapeCreators' => Profile::FETCH_PROVIDER_SCRAPECREATORS],
-                'help' => 'ScrapeCreators gibt es für Instagram und Threads.',
+                'choices' => [
+                    'ScrapeCreators' => Profile::FETCH_PROVIDER_SCRAPECREATORS,
+                    'Bright Data' => Profile::FETCH_PROVIDER_BRIGHTDATA,
+                ],
+                'help' => 'ScrapeCreators gibt es für Instagram und Threads, Bright Data für Instagram und Facebook-Seiten.',
             ])
             ->add('fetchMode', ChoiceType::class, [
                 'label' => 'Abrufrhythmus',
