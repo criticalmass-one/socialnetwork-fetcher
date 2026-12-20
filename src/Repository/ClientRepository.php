@@ -21,6 +21,6 @@ class ClientRepository extends ServiceEntityRepository
 
     public function findOneByToken(string $token): ?Client
     {
-        return $this->findOneBy(['token' => $token, 'enabled' => true]);
+        return $this->findOneBy(['tokenHash' => Client::hashToken($token), 'enabled' => true]);
     }
 }

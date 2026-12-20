@@ -17,6 +17,7 @@ class ClientTokenUserProvider implements UserProviderInterface
     ) {
     }
 
+    /** The identifier presented at login is the API token. */
     public function loadUserByIdentifier(string $identifier): UserInterface
     {
         $client = $this->clientRepository->findOneByToken($identifier);
@@ -44,7 +45,15 @@ class ClientTokenUserProvider implements UserProviderInterface
             throw new UnsupportedUserException(sprintf('Unsupported user class "%s".', $user::class));
         }
 
-        return $this->loadUserByIdentifier((string) $user->getToken());
+        $client = $this->clientRepository->find($user->getId());
+
+        if ($client === null || !$client->isEnabled() || $client->getTokenHash() !== $user->getTokenHash()) {
+            $exception = new UserNotFoundException('Client disabled or token rotated.');
+            $exception->setUserIdentifier($user->getUserIdentifier());
+            throw $exception;
+        }
+
+        return $client;
     }
 
     private static function fingerprint(string $token): string

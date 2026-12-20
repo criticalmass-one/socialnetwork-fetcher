@@ -243,7 +243,7 @@ The admin interface is accessible after login at `/login`. It provides:
 - **RSS.app** — Overview of all profiles linked to an RSS.app feed (sortable DataTable), showing feed ID and last-post date. Per-row button to delete the feed at RSS.app and unlink it locally.
 - **Items** — Searchable/filterable list with hide/delete toggles, media status indicators, network and profile filters, manual media download
 - **Groups** — Bundle a client's profiles, read their combined timeline, and configure a public feed page (`/p/{slug}`) with content toggles and an optional password
-- **Clients** — API client management with token display, enable/disable
+- **Clients** — API client management (token shown once on creation), enable/disable
 
 The frontend uses Bootstrap 5, Stimulus controllers for interactive features (toggles, AJAX pagination, search), Handlebars for client-side template rendering, and DataTables for client-side sortable tables (RSS.app overview). Assets are managed via Symfony Asset Mapper (no build step needed).
 

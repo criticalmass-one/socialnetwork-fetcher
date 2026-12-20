@@ -42,13 +42,14 @@ class ClientCreateCommand extends Command
 
         $client = new Client();
         $client->setName($name);
-        $client->setToken(Client::generateToken());
+        $token = Client::generateToken();
+        $client->setToken($token);
 
         $this->em->persist($client);
         $this->em->flush();
 
         $io->success(sprintf('Client "%s" created.', $name));
-        $io->writeln(sprintf('Token: <info>%s</info>', $client->getToken()));
+        $io->writeln(sprintf('Token: <info>%s</info>', $token));
 
         return Command::SUCCESS;
     }

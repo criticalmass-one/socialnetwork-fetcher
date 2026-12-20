@@ -42,11 +42,12 @@ class ClientRegenerateTokenCommand extends Command
             return Command::FAILURE;
         }
 
-        $client->setToken(Client::generateToken());
+        $token = Client::generateToken();
+        $client->setToken($token);
         $this->em->flush();
 
         $io->success(sprintf('Token regenerated for client "%s".', $name));
-        $io->writeln(sprintf('New token: <info>%s</info>', $client->getToken()));
+        $io->writeln(sprintf('New token: <info>%s</info>', $token));
 
         return Command::SUCCESS;
     }
