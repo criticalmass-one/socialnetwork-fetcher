@@ -91,11 +91,20 @@ export function createPasskey(optionsJSON) {
         .then(credentialToJSON);
 }
 
-// Laesst das Geraet mit einem vorhandenen Passkey unterschreiben.
-export function getPasskey(optionsJSON) {
+// Laesst das Geraet mit einem vorhandenen Passkey unterschreiben. Mit
+// { mediation: 'conditional', signal } bietet der Browser den Passkey im
+// Autofill des Benutzernamens an, statt einen Dialog zu oeffnen.
+export function getPasskey(optionsJSON, request = {}) {
     return navigator.credentials
-        .get({ publicKey: parseRequestOptions(optionsJSON) })
+        .get({ ...request, publicKey: parseRequestOptions(optionsJSON) })
         .then(credentialToJSON);
+}
+
+// Ob der Browser Passkeys im Autofill anbieten kann.
+export async function isAutofillAvailable() {
+    return isPasskeySupported()
+        && typeof PublicKeyCredential.isConditionalMediationAvailable === 'function'
+        && PublicKeyCredential.isConditionalMediationAvailable();
 }
 
 // Uebersetzt Fehler der Zeremonie in einen Satz fuer die Oberflaeche. Bricht

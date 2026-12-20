@@ -10,21 +10,40 @@ export default class extends Controller {
     connect() {
         this.buttonTarget.hidden = !isPasskeySupported();
         this.unsupportedTarget.hidden = isPasskeySupported();
+        if (isPasskeySupported()) {
+            this.prepare();
+        }
+    }
+
+    // Safari oeffnet den Dialog nur direkt nach dem Klick, deshalb die
+    // Optionen vorab holen (siehe passkey_login_controller.js).
+    async prepare() {
+        this.prepared = null;
+        try {
+            this.prepared = await postJson(this.optionsUrlValue, {});
+        } catch {
+            this.prepared = null;
+        }
     }
 
     async add() {
+        const options = this.prepared;
+        this.prepared = null;
         this.errorTarget.hidden = true;
         this.buttonTarget.disabled = true;
 
         try {
-            const options = await postJson(this.optionsUrlValue, {});
-            await postJson(this.resultUrlValue, await createPasskey(options));
+            const credential = options
+                ? await createPasskey(options)
+                : await createPasskey(await postJson(this.optionsUrlValue, {}));
+            await postJson(this.resultUrlValue, credential);
             window.location.reload();
         } catch (error) {
             const message = describePasskeyError(error);
             this.errorTarget.textContent = message || '';
             this.errorTarget.hidden = !message;
             this.buttonTarget.disabled = false;
+            this.prepare();
         }
     }
 }
