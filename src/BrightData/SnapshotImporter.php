@@ -215,8 +215,12 @@ class SnapshotImporter
         return ($raw['provider'] ?? null) !== PostConverter::PROVIDER || ($raw['id'] ?? null) === $postId;
     }
 
+    /**
+     * Bright Data answers post rows with its own spelling of the profile URL
+     * (https://www.instagram.com/name/), while ours may lack www or the slash.
+     */
     private static function normalizeUrl(string $url): string
     {
-        return strtolower(rtrim($url, '/'));
+        return (string) preg_replace('#^(?:https?://)?(?:www\.|m\.)?#', '', strtolower(rtrim(trim($url), '/')));
     }
 }

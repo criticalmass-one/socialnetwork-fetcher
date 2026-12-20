@@ -131,6 +131,19 @@ class SnapshotRunnerTest extends AbstractWebTestCase
         self::assertSame('Bright Data: keine Antwort für dieses Profil', $missing->getLastFetchFailureError());
     }
 
+    public function testPostRowsFindAProfileWithoutWww(): void
+    {
+        // Real case: Bright Data names the profile https://www.instagram.com/criticalmassantwerpen/ in post rows.
+        $profile = $this->profile(97001, 'instagram_profile', 'https://instagram.com/criticalmassbern');
+        $this->runner()->request([$profile], $this->now);
+        $this->api->records = [PostConverterTest::instagram()];
+
+        $closed = $this->runner()->collect($this->now);
+
+        self::assertSame(1, $closed[0]['newItems']);
+        self::assertNull($profile->getLastFetchFailureError());
+    }
+
     public function testFacebookPostFromRssAppIsUpdatedInsteadOfDuplicated(): void
     {
         $profile = $this->profile(97001, 'facebook_page', 'https://www.facebook.com/criticalneuss');
