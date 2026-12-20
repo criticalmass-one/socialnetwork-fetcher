@@ -435,13 +435,19 @@ Produktion stehen bewusst nicht hier, weil dieses Repo öffentlich ist.** Sie st
 
 ## Abschied von RSS.app: Bright Data
 
-**Stand 20.12.2026:** Bright Data soll Instagram und Facebook übernehmen, statt ein ScrapeCreators-Paket zu kaufen.
+**Stand 20.12.2026, abends: umgestellt.** Alle aktiven Instagram-Profile (auch die 52 von ScrapeCreators) und alle
+echten Facebook-Seiten laufen über Bright Data (PR #156, #157). Erster Lauf: 52 Profile, 358 Beiträge nachgeholt, Medien
+vom Server ladbar. Veranstaltungs- und Gruppen-Links in `facebook_page` blieben bei RSS.app.
+
+Bright Data hat Instagram und Facebook übernommen, statt dass ein ScrapeCreators-Paket gekauft wurde.
 Im Test lieferte es 57 von 59 Facebook-Beiträgen (20 Seiten) und 67 von 72 Instagram-Beiträgen (20 Profile); fast
 alle Lücken lagen nur an der Testgrenze je Profil. 5.000 Datensätze im Monat sind frei, danach 1,50 $ je 1.000.
 Antworten ohne Beiträge (ruhige, private, gelöschte Konten) werden nicht berechnet: Am 20.12.2026 zählte Bright Data genau die gelieferten Beiträge als abrechenbar (277), die 10 Fehlerzeilen nicht.
 
-- Die ScrapeCreators-Credits sind seit dem 18.11.2026 aufgebraucht, die 52 umgestellten Profile stehen seitdem.
-  Sie sollen zuerst zu Bright Data wechseln; die Lücke wird dabei nachgeholt (Startdatum = letzter Erfolg).
+- Die ScrapeCreators-Credits sind seit dem 18.11.2026 aufgebraucht; die 52 Profile sind seit dem 20.12. bei Bright Data,
+  die Lücke ist nachgeholt.
+- **Profil-URLs ohne `www`:** Bright Data schreibt die Profiladresse in Beitragszeilen in eigener Schreibweise zurück
+  (`https://www.instagram.com/name/`). Die Zuordnung ignoriert deshalb Schema, `www.`/`m.` und Schrägstrich (PR #157).
 - Von den 1.231 Profilen in `facebook_page` sind 1.057 Links auf einzelne Veranstaltungen. Nur 174 sind echte Seiten.
   **Veranstaltungs-Links nie auf Bright Data umstellen.**
 - Nicht getestet: Threads, Twitter, TikTok, Facebook-Gruppen.
