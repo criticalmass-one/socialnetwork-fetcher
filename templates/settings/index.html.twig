@@ -40,4 +40,17 @@
         </div>
     </div>
     {{ form_end(form) }}
+
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="data-card mb-4">
+                <div class="data-card-header">Anmeldung</div>
+                <div class="data-card-body">
+                    <a href="{{ path('app_settings_passkeys') }}" class="btn btn-secondary">
+                        <i class="fas fa-fingerprint me-1"></i>Passkeys verwalten
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
 {% endblock %}

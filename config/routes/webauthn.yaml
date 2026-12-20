@@ -1,0 +1,5 @@
+# Options and result endpoints from config/packages/webauthn.yaml and the
+# firewall; the WebAuthn bundle creates these routes dynamically.
+webauthn_routes:
+    resource: .
+    type: webauthn

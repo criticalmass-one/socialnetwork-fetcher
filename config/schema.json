@@ -2833,7 +2833,7 @@
                         "$ref": "#/$defs/nodes/rate_limiter"
                     },
                     "uid": {
-                        "$ref": "#/$defs/types/variable"
+                        "$ref": "#/$defs/nodes/uid"
                     },
                     "html_sanitizer": {
                         "$ref": "#/$defs/types/variable"
@@ -6404,6 +6404,197 @@
                                     },
                                     "additionalProperties": false
                                 },
+                                "webauthn": {
+                                    "$ref": "#/$defs/types/object_null_or_true",
+                                    "properties": {
+                                        "user_provider": {
+                                            "$ref": "#/$defs/types/scalar",
+                                            "default": null
+                                        },
+                                        "options_storage": {
+                                            "$ref": "#/$defs/types/scalar",
+                                            "default": null,
+                                            "deprecated": true,
+                                            "description": "Deprecated since web-auth/webauthn-symfony-bundle 5.2.0: The child node \"options_storage\" at path \"security.firewalls..webauthn.options_storage\" is deprecated. Please use the root option \"options_storage\" instead."
+                                        },
+                                        "success_handler": {
+                                            "$ref": "#/$defs/types/scalar",
+                                            "default": "Webauthn\\Bundle\\Security\\Handler\\DefaultSuccessHandler"
+                                        },
+                                        "failure_handler": {
+                                            "$ref": "#/$defs/types/scalar",
+                                            "default": "Webauthn\\Bundle\\Security\\Handler\\DefaultFailureHandler"
+                                        },
+                                        "secured_rp_ids": {
+                                            "$ref": "#/$defs/types/object_null_or_boolean",
+                                            "additionalProperties": {
+                                                "$ref": "#/$defs/types/scalar"
+                                            },
+                                            "deprecated": true,
+                                            "description": "Deprecated since web-auth/webauthn-symfony-bundle 5.2.0: The \"secured_rp_ids\" node is deprecated. Please use \"allowed_origins\" and \"allow_subdomains\" instead."
+                                        },
+                                        "authentication": {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/$defs/types/object_null",
+                                                    "properties": {
+                                                        "enabled": {
+                                                            "$ref": "#/$defs/types/boolean",
+                                                            "default": true
+                                                        },
+                                                        "profile": {
+                                                            "$ref": "#/$defs/types/scalar",
+                                                            "default": "default"
+                                                        },
+                                                        "options_builder": {
+                                                            "$ref": "#/$defs/types/scalar",
+                                                            "default": null
+                                                        },
+                                                        "routes": {
+                                                            "$ref": "#/$defs/types/object_null_or_true",
+                                                            "properties": {
+                                                                "host": {
+                                                                    "$ref": "#/$defs/types/scalar",
+                                                                    "default": null
+                                                                },
+                                                                "options_method": {
+                                                                    "$ref": "#/$defs/types/scalar",
+                                                                    "default": "POST"
+                                                                },
+                                                                "options_path": {
+                                                                    "$ref": "#/$defs/types/scalar",
+                                                                    "default": "/login/options"
+                                                                },
+                                                                "result_method": {
+                                                                    "$ref": "#/$defs/types/scalar",
+                                                                    "default": "POST"
+                                                                },
+                                                                "result_path": {
+                                                                    "$ref": "#/$defs/types/scalar",
+                                                                    "default": "/login"
+                                                                }
+                                                            },
+                                                            "additionalProperties": false,
+                                                            "default": {
+                                                                "host": null,
+                                                                "options_method": "POST",
+                                                                "options_path": "/login/options",
+                                                                "result_method": "POST",
+                                                                "result_path": "/login"
+                                                            }
+                                                        },
+                                                        "options_handler": {
+                                                            "$ref": "#/$defs/types/scalar",
+                                                            "default": "Webauthn\\Bundle\\Security\\Handler\\DefaultRequestOptionsHandler"
+                                                        }
+                                                    },
+                                                    "additionalProperties": false
+                                                },
+                                                {
+                                                    "type": [
+                                                        "boolean"
+                                                    ]
+                                                }
+                                            ],
+                                            "default": {
+                                                "enabled": true,
+                                                "profile": "default",
+                                                "options_builder": null,
+                                                "routes": {
+                                                    "host": null,
+                                                    "options_method": "POST",
+                                                    "options_path": "/login/options",
+                                                    "result_method": "POST",
+                                                    "result_path": "/login"
+                                                },
+                                                "options_handler": "Webauthn\\Bundle\\Security\\Handler\\DefaultRequestOptionsHandler"
+                                            }
+                                        },
+                                        "registration": {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/$defs/types/object_null",
+                                                    "properties": {
+                                                        "enabled": {
+                                                            "$ref": "#/$defs/types/boolean",
+                                                            "default": false
+                                                        },
+                                                        "hide_existing_credentials": {
+                                                            "$ref": "#/$defs/types/boolean",
+                                                            "default": true
+                                                        },
+                                                        "profile": {
+                                                            "$ref": "#/$defs/types/scalar",
+                                                            "default": "default"
+                                                        },
+                                                        "options_builder": {
+                                                            "$ref": "#/$defs/types/scalar",
+                                                            "default": null
+                                                        },
+                                                        "routes": {
+                                                            "$ref": "#/$defs/types/object_null_or_true",
+                                                            "properties": {
+                                                                "host": {
+                                                                    "$ref": "#/$defs/types/scalar",
+                                                                    "default": null
+                                                                },
+                                                                "options_method": {
+                                                                    "$ref": "#/$defs/types/scalar",
+                                                                    "default": "POST"
+                                                                },
+                                                                "options_path": {
+                                                                    "$ref": "#/$defs/types/scalar",
+                                                                    "default": "/register/options"
+                                                                },
+                                                                "result_method": {
+                                                                    "$ref": "#/$defs/types/scalar",
+                                                                    "default": "POST"
+                                                                },
+                                                                "result_path": {
+                                                                    "$ref": "#/$defs/types/scalar",
+                                                                    "default": "/register"
+                                                                }
+                                                            },
+                                                            "additionalProperties": false,
+                                                            "default": {
+                                                                "host": null,
+                                                                "options_method": "POST",
+                                                                "options_path": "/register/options",
+                                                                "result_method": "POST",
+                                                                "result_path": "/register"
+                                                            }
+                                                        },
+                                                        "options_handler": {
+                                                            "$ref": "#/$defs/types/scalar",
+                                                            "default": "Webauthn\\Bundle\\Security\\Handler\\DefaultCreationOptionsHandler"
+                                                        }
+                                                    },
+                                                    "additionalProperties": false
+                                                },
+                                                {
+                                                    "type": [
+                                                        "boolean"
+                                                    ]
+                                                }
+                                            ],
+                                            "default": {
+                                                "enabled": false,
+                                                "hide_existing_credentials": true,
+                                                "profile": "default",
+                                                "options_builder": null,
+                                                "routes": {
+                                                    "host": null,
+                                                    "options_method": "POST",
+                                                    "options_path": "/register/options",
+                                                    "result_method": "POST",
+                                                    "result_path": "/register"
+                                                },
+                                                "options_handler": "Webauthn\\Bundle\\Security\\Handler\\DefaultCreationOptionsHandler"
+                                            }
+                                        }
+                                    },
+                                    "additionalProperties": false
+                                },
                                 "x509": {
                                     "$ref": "#/$defs/types/object_null_or_true",
                                     "properties": {
@@ -9892,6 +10083,88 @@
                     "aliases": []
                 }
             },
+            "uid": {
+                "anyOf": [
+                    {
+                        "$ref": "#/$defs/types/object_null",
+                        "properties": {
+                            "enabled": {
+                                "$ref": "#/$defs/types/boolean",
+                                "default": true
+                            },
+                            "default_uuid_version": {
+                                "anyOf": [
+                                    {
+                                        "enum": [
+                                            7,
+                                            6,
+                                            4,
+                                            1
+                                        ]
+                                    },
+                                    {
+                                        "$ref": "#/$defs/types/param"
+                                    }
+                                ],
+                                "default": 7
+                            },
+                            "name_based_uuid_version": {
+                                "anyOf": [
+                                    {
+                                        "enum": [
+                                            5,
+                                            3
+                                        ]
+                                    },
+                                    {
+                                        "$ref": "#/$defs/types/param"
+                                    }
+                                ],
+                                "default": 5
+                            },
+                            "name_based_uuid_namespace": {
+                                "$ref": "#/$defs/types/scalar"
+                            },
+                            "time_based_uuid_version": {
+                                "anyOf": [
+                                    {
+                                        "enum": [
+                                            7,
+                                            6,
+                                            1
+                                        ]
+                                    },
+                                    {
+                                        "$ref": "#/$defs/types/param"
+                                    }
+                                ],
+                                "default": 7
+                            },
+                            "time_based_uuid_node": {
+                                "$ref": "#/$defs/types/scalar"
+                            },
+                            "uuid47_secret": {
+                                "$ref": "#/$defs/types/scalar",
+                                "default": null,
+                                "description": "A high-entropy secret used by the \"uuid47_transformer\" service. Defaults to the \"kernel.secret\" parameter; the service is not registered when neither is defined."
+                            }
+                        },
+                        "additionalProperties": false
+                    },
+                    {
+                        "type": [
+                            "boolean"
+                        ]
+                    }
+                ],
+                "default": {
+                    "enabled": true,
+                    "default_uuid_version": 7,
+                    "name_based_uuid_version": 5,
+                    "time_based_uuid_version": 7,
+                    "uuid47_secret": null
+                }
+            },
             "validation": {
                 "anyOf": [
                     {
@@ -10193,6 +10466,993 @@
                     }
                 },
                 "additionalProperties": false
+            },
+            "webauthn": {
+                "$ref": "#/$defs/types/object_null_or_true",
+                "properties": {
+                    "fake_credential_generator": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": "Webauthn\\SimpleFakeCredentialGenerator",
+                        "description": "A service that implements the FakeCredentialGenerator to generate fake credentials for preventing username enumeration."
+                    },
+                    "clock": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": "webauthn.clock.default",
+                        "description": "PSR-20 Clock service."
+                    },
+                    "options_storage": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": "Webauthn\\Bundle\\Security\\Storage\\SessionStorage",
+                        "description": "Service responsible of the options/user entity storage during the ceremony"
+                    },
+                    "event_dispatcher": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": "Psr\\EventDispatcher\\EventDispatcherInterface",
+                        "description": "PSR-14 Event Dispatcher service."
+                    },
+                    "http_client": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": "webauthn.http_client.default",
+                        "description": "A Symfony HTTP client."
+                    },
+                    "logger": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": "webauthn.logger.default",
+                        "description": "A PSR-3 logger to receive logs during the processes"
+                    },
+                    "credential_repository": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": "Webauthn\\Bundle\\Repository\\DummyPublicKeyCredentialSourceRepository",
+                        "description": "This repository is responsible of the credential storage"
+                    },
+                    "user_repository": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": "Webauthn\\Bundle\\Repository\\DummyPublicKeyCredentialUserEntityRepository",
+                        "description": "This repository is responsible of the user storage"
+                    },
+                    "allowed_origins": {
+                        "$ref": "#/$defs/types/object_null_or_boolean",
+                        "additionalProperties": {
+                            "$ref": "#/$defs/types/scalar"
+                        }
+                    },
+                    "allow_subdomains": {
+                        "$ref": "#/$defs/types/boolean",
+                        "default": false
+                    },
+                    "secured_rp_ids": {
+                        "$ref": "#/$defs/types/object",
+                        "additionalProperties": {
+                            "$ref": "#/$defs/types/scalar"
+                        },
+                        "deprecated": true,
+                        "description": "Deprecated since web-auth/webauthn-symfony-bundle 5.2.0: The \"secured_rp_ids\" node is deprecated. Please use \"allowed_origins\" and \"allow_subdomains\" instead."
+                    },
+                    "counter_checker": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": "Webauthn\\Counter\\ThrowExceptionIfInvalid",
+                        "description": "This service will check if the counter is valid. By default it throws an exception (recommended)."
+                    },
+                    "top_origin_validator": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": null,
+                        "description": "For cross origin (e.g. iframe), this service will be in charge of verifying the top origin."
+                    },
+                    "creation_profiles": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/types/object_null",
+                                "additionalProperties": {
+                                    "$ref": "#/$defs/types/object_null_or_true",
+                                    "properties": {
+                                        "rp": {
+                                            "$ref": "#/$defs/types/object_null_or_true",
+                                            "properties": {
+                                                "id": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": null
+                                                },
+                                                "name": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "",
+                                                    "deprecated": true,
+                                                    "description": "Deprecated since web-auth/webauthn-symfony-bundle 5.3.0: The child node \"name\" at path \"webauthn.creation_profiles..rp.name\" is deprecated and will be removed in the next major release."
+                                                },
+                                                "icon": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": null,
+                                                    "deprecated": true,
+                                                    "description": "Deprecated since web-auth/webauthn-symfony-bundle 5.1.0: The child node \"icon\" at path \"webauthn.creation_profiles..rp.icon\" is deprecated and has no effect."
+                                                }
+                                            },
+                                            "additionalProperties": false
+                                        },
+                                        "challenge_length": {
+                                            "$ref": "#/$defs/types/integer",
+                                            "minimum": 16,
+                                            "default": 32
+                                        },
+                                        "timeout": {
+                                            "$ref": "#/$defs/types/integer_null",
+                                            "minimum": 0,
+                                            "default": null
+                                        },
+                                        "authenticator_selection_criteria": {
+                                            "$ref": "#/$defs/types/object_null_or_true",
+                                            "properties": {
+                                                "authenticator_attachment": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": null
+                                                },
+                                                "require_resident_key": {
+                                                    "$ref": "#/$defs/types/boolean",
+                                                    "default": false
+                                                },
+                                                "user_verification": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "preferred"
+                                                },
+                                                "resident_key": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "preferred"
+                                                }
+                                            },
+                                            "additionalProperties": false,
+                                            "default": {
+                                                "authenticator_attachment": null,
+                                                "require_resident_key": false,
+                                                "user_verification": "preferred",
+                                                "resident_key": "preferred"
+                                            }
+                                        },
+                                        "extensions": {
+                                            "$ref": "#/$defs/types/object_null_or_boolean",
+                                            "additionalProperties": {
+                                                "$ref": "#/$defs/types/scalar"
+                                            }
+                                        },
+                                        "public_key_credential_parameters": {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/$defs/types/array_null",
+                                                    "items": {
+                                                        "$ref": "#/$defs/types/integer"
+                                                    },
+                                                    "minItems": 1
+                                                },
+                                                {
+                                                    "$ref": "#/$defs/types/object_null",
+                                                    "additionalProperties": {
+                                                        "$ref": "#/$defs/types/integer"
+                                                    },
+                                                    "minProperties": 1,
+                                                    "minItems": 1
+                                                }
+                                            ]
+                                        },
+                                        "attestation_conveyance": {
+                                            "$ref": "#/$defs/types/scalar",
+                                            "default": "none"
+                                        },
+                                        "conditional_create": {
+                                            "$ref": "#/$defs/types/boolean",
+                                            "default": false,
+                                            "description": "Enable Conditional Create (auto-register) for this profile. When true, user presence can be false after password authentication. See https://github.com/w3c/webauthn/wiki/Explainer:-Conditional-Create"
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "default": {
+                                        "challenge_length": 32,
+                                        "timeout": null,
+                                        "authenticator_selection_criteria": {
+                                            "authenticator_attachment": null,
+                                            "require_resident_key": false,
+                                            "user_verification": "preferred",
+                                            "resident_key": "preferred"
+                                        },
+                                        "extensions": [],
+                                        "public_key_credential_parameters": [],
+                                        "attestation_conveyance": "none",
+                                        "conditional_create": false
+                                    }
+                                }
+                            },
+                            {
+                                "type": [
+                                    "boolean"
+                                ]
+                            }
+                        ]
+                    },
+                    "request_profiles": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/types/object_null",
+                                "additionalProperties": {
+                                    "$ref": "#/$defs/types/object_null_or_true",
+                                    "properties": {
+                                        "rp_id": {
+                                            "$ref": "#/$defs/types/scalar",
+                                            "default": null
+                                        },
+                                        "challenge_length": {
+                                            "$ref": "#/$defs/types/integer",
+                                            "minimum": 16,
+                                            "default": 32
+                                        },
+                                        "timeout": {
+                                            "$ref": "#/$defs/types/integer_null",
+                                            "minimum": 0,
+                                            "default": null
+                                        },
+                                        "user_verification": {
+                                            "$ref": "#/$defs/types/scalar",
+                                            "default": "preferred"
+                                        },
+                                        "extensions": {
+                                            "$ref": "#/$defs/types/object_null_or_boolean",
+                                            "additionalProperties": {
+                                                "$ref": "#/$defs/types/scalar"
+                                            }
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "default": {
+                                        "rp_id": null,
+                                        "challenge_length": 32,
+                                        "timeout": null,
+                                        "user_verification": "preferred",
+                                        "extensions": []
+                                    }
+                                }
+                            },
+                            {
+                                "type": [
+                                    "boolean"
+                                ]
+                            }
+                        ]
+                    },
+                    "client_override_policy": {
+                        "$ref": "#/$defs/types/object_null_or_true",
+                        "properties": {
+                            "user_verification": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false,
+                                        "description": "Whether to allow client requests to override the user verification requirement"
+                                    },
+                                    "allowed_values": {
+                                        "anyOf": [
+                                            {
+                                                "$ref": "#/$defs/types/array_null_or_true",
+                                                "items": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                }
+                                            },
+                                            {
+                                                "$ref": "#/$defs/types/object_null_or_true",
+                                                "additionalProperties": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                }
+                                            }
+                                        ],
+                                        "default": [
+                                            "required",
+                                            "preferred"
+                                        ],
+                                        "description": "List of allowed values for user verification requirement"
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": false,
+                                    "allowed_values": [
+                                        "required",
+                                        "preferred"
+                                    ]
+                                }
+                            },
+                            "authenticator_attachment": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true,
+                                        "description": "Whether to allow client requests to override the authenticator attachment"
+                                    },
+                                    "allowed_values": {
+                                        "anyOf": [
+                                            {
+                                                "$ref": "#/$defs/types/array_null_or_true",
+                                                "items": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                }
+                                            },
+                                            {
+                                                "$ref": "#/$defs/types/object_null_or_true",
+                                                "additionalProperties": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                }
+                                            }
+                                        ],
+                                        "default": [
+                                            "platform",
+                                            "cross-platform"
+                                        ],
+                                        "description": "List of allowed values for authenticator attachment"
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "allowed_values": [
+                                        "platform",
+                                        "cross-platform"
+                                    ]
+                                }
+                            },
+                            "resident_key": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true,
+                                        "description": "Whether to allow client requests to override the resident key requirement"
+                                    },
+                                    "allowed_values": {
+                                        "anyOf": [
+                                            {
+                                                "$ref": "#/$defs/types/array_null_or_true",
+                                                "items": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                }
+                                            },
+                                            {
+                                                "$ref": "#/$defs/types/object_null_or_true",
+                                                "additionalProperties": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                }
+                                            }
+                                        ],
+                                        "default": [
+                                            "required",
+                                            "preferred",
+                                            "discouraged"
+                                        ],
+                                        "description": "List of allowed values for resident key requirement"
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "allowed_values": [
+                                        "required",
+                                        "preferred",
+                                        "discouraged"
+                                    ]
+                                }
+                            },
+                            "attestation_conveyance": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true,
+                                        "description": "Whether to allow client requests to override the attestation conveyance preference"
+                                    },
+                                    "allowed_values": {
+                                        "anyOf": [
+                                            {
+                                                "$ref": "#/$defs/types/array_null_or_true",
+                                                "items": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                }
+                                            },
+                                            {
+                                                "$ref": "#/$defs/types/object_null_or_true",
+                                                "additionalProperties": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                }
+                                            }
+                                        ],
+                                        "default": [
+                                            "indirect",
+                                            "direct",
+                                            "enterprise"
+                                        ],
+                                        "description": "List of allowed values for attestation conveyance. Allowing \"none\" lets the client waive the attestation verification the profile requests"
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true,
+                                    "allowed_values": [
+                                        "indirect",
+                                        "direct",
+                                        "enterprise"
+                                    ]
+                                }
+                            },
+                            "extensions": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": true,
+                                        "description": "Whether to allow client requests to override extensions"
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": true
+                                }
+                            },
+                            "mediation": {
+                                "$ref": "#/$defs/types/object_null_or_true",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false,
+                                        "description": "Whether to allow client requests to request the conditional mediation flow (auto-register)."
+                                    },
+                                    "allowed_values": {
+                                        "anyOf": [
+                                            {
+                                                "$ref": "#/$defs/types/array_null_or_true",
+                                                "items": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                }
+                                            },
+                                            {
+                                                "$ref": "#/$defs/types/object_null_or_true",
+                                                "additionalProperties": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                }
+                                            }
+                                        ],
+                                        "default": [
+                                            "default",
+                                            "conditional"
+                                        ],
+                                        "description": "List of allowed mediation values"
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "default": {
+                                    "enabled": false,
+                                    "allowed_values": [
+                                        "default",
+                                        "conditional"
+                                    ]
+                                }
+                            }
+                        },
+                        "additionalProperties": false,
+                        "default": {
+                            "user_verification": {
+                                "enabled": false,
+                                "allowed_values": [
+                                    "required",
+                                    "preferred"
+                                ]
+                            },
+                            "authenticator_attachment": {
+                                "enabled": true,
+                                "allowed_values": [
+                                    "platform",
+                                    "cross-platform"
+                                ]
+                            },
+                            "resident_key": {
+                                "enabled": true,
+                                "allowed_values": [
+                                    "required",
+                                    "preferred",
+                                    "discouraged"
+                                ]
+                            },
+                            "attestation_conveyance": {
+                                "enabled": true,
+                                "allowed_values": [
+                                    "indirect",
+                                    "direct",
+                                    "enterprise"
+                                ]
+                            },
+                            "extensions": {
+                                "enabled": true
+                            },
+                            "mediation": {
+                                "enabled": false,
+                                "allowed_values": [
+                                    "default",
+                                    "conditional"
+                                ]
+                            }
+                        },
+                        "description": "Configuration for allowing client request values to override profile configuration"
+                    },
+                    "metadata": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/types/object_null",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    },
+                                    "mds_repository": {
+                                        "$ref": "#/$defs/types/scalar",
+                                        "description": "The Metadata Statement repository."
+                                    },
+                                    "status_report_repository": {
+                                        "$ref": "#/$defs/types/scalar",
+                                        "description": "The Status Report repository."
+                                    },
+                                    "certificate_chain_checker": {
+                                        "$ref": "#/$defs/types/scalar",
+                                        "default": "Webauthn\\MetadataService\\CertificateChain\\PhpCertificateChainValidator",
+                                        "description": "A Certificate Chain checker."
+                                    },
+                                    "tpm_acknowledge_insecure_algorithm": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false,
+                                        "description": "Acknowledge that RS1 (RSASSA-PKCS1-v1_5 with SHA-1) is insecure and verify the TPM attestation statements signed with it. Without this acknowledgement, verifying such a statement emits a warning, which the Symfony error handler turns into an exception in debug mode and which cose-lib v5 will replace with an exception. Enable it only when the application has to keep registering these TPMs, for instance to pass the platform attestation tests of the FIDO Conformance Tools."
+                                    }
+                                },
+                                "additionalProperties": false
+                            },
+                            {
+                                "type": [
+                                    "boolean"
+                                ]
+                            }
+                        ],
+                        "default": {
+                            "enabled": false,
+                            "certificate_chain_checker": "Webauthn\\MetadataService\\CertificateChain\\PhpCertificateChainValidator",
+                            "tpm_acknowledge_insecure_algorithm": false
+                        },
+                        "description": "Enable the support of the Metadata Statements. Please read the documentation for this feature."
+                    },
+                    "controllers": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/types/object_null",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    },
+                                    "creation": {
+                                        "$ref": "#/$defs/types/object_null_or_boolean",
+                                        "additionalProperties": {
+                                            "$ref": "#/$defs/types/object_null_or_true",
+                                            "properties": {
+                                                "options_method": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "POST"
+                                                },
+                                                "options_path": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                },
+                                                "result_method": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "POST"
+                                                },
+                                                "result_path": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": null
+                                                },
+                                                "host": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": null
+                                                },
+                                                "profile": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "default"
+                                                },
+                                                "options_builder": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": null,
+                                                    "description": "When set, corresponds to the ID of the Public Key Credential Creation Builder. The profile-based ebuilder is ignored."
+                                                },
+                                                "user_entity_guesser": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                },
+                                                "hide_existing_credentials": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": false,
+                                                    "description": "In order to prevent username enumeration, the existing credentials can be hidden. This is highly recommended when the attestation ceremony is performed by anonymous users."
+                                                },
+                                                "options_storage": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": null,
+                                                    "description": "Deprecated since web-auth/webauthn-symfony-bundle 5.2.0: The child node \"options_storage\" at path \"webauthn.controllers.creation..options_storage\" is deprecated. Please use the root option \"options_storage\" instead.\n\nService responsible of the options/user entity storage during the ceremony",
+                                                    "deprecated": true
+                                                },
+                                                "success_handler": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "Webauthn\\Bundle\\Service\\DefaultSuccessHandler"
+                                                },
+                                                "failure_handler": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "Webauthn\\Bundle\\Service\\DefaultFailureHandler"
+                                                },
+                                                "options_handler": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "Webauthn\\Bundle\\Security\\Handler\\DefaultCreationOptionsHandler"
+                                                },
+                                                "allowed_origins": {
+                                                    "$ref": "#/$defs/types/object_null_or_boolean",
+                                                    "additionalProperties": {
+                                                        "$ref": "#/$defs/types/scalar"
+                                                    }
+                                                },
+                                                "allow_subdomains": {
+                                                    "$ref": "#/$defs/types/boolean",
+                                                    "default": false
+                                                },
+                                                "secured_rp_ids": {
+                                                    "$ref": "#/$defs/types/object_null_or_boolean",
+                                                    "additionalProperties": {
+                                                        "$ref": "#/$defs/types/scalar"
+                                                    },
+                                                    "deprecated": true,
+                                                    "description": "Deprecated since web-auth/webauthn-symfony-bundle 5.2.0: The \"secured_rp_ids\" node is deprecated. Please use \"allowed_origins\" and \"allow_subdomains\" instead."
+                                                }
+                                            },
+                                            "additionalProperties": false,
+                                            "default": {
+                                                "options_method": "POST",
+                                                "result_method": "POST",
+                                                "result_path": null,
+                                                "host": null,
+                                                "profile": "default",
+                                                "options_builder": null,
+                                                "hide_existing_credentials": false,
+                                                "options_storage": null,
+                                                "success_handler": "Webauthn\\Bundle\\Service\\DefaultSuccessHandler",
+                                                "failure_handler": "Webauthn\\Bundle\\Service\\DefaultFailureHandler",
+                                                "options_handler": "Webauthn\\Bundle\\Security\\Handler\\DefaultCreationOptionsHandler",
+                                                "allowed_origins": [],
+                                                "allow_subdomains": false,
+                                                "secured_rp_ids": []
+                                            }
+                                        }
+                                    },
+                                    "request": {
+                                        "$ref": "#/$defs/types/object_null_or_boolean",
+                                        "additionalProperties": {
+                                            "$ref": "#/$defs/types/object_null_or_true",
+                                            "properties": {
+                                                "options_method": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "POST"
+                                                },
+                                                "options_path": {
+                                                    "$ref": "#/$defs/types/scalar"
+                                                },
+                                                "result_method": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "POST"
+                                                },
+                                                "result_path": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": null
+                                                },
+                                                "host": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": null
+                                                },
+                                                "profile": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "default"
+                                                },
+                                                "options_builder": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": null,
+                                                    "description": "When set, corresponds to the ID of the Public Key Credential Creation Builder. The profile-based ebuilder is ignored."
+                                                },
+                                                "options_storage": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": null,
+                                                    "description": "Deprecated since web-auth/webauthn-symfony-bundle 5.2.0: The child node \"options_storage\" at path \"webauthn.controllers.request..options_storage\" is deprecated. Please use the root option \"options_storage\" instead.\n\nService responsible of the options/user entity storage during the ceremony",
+                                                    "deprecated": true
+                                                },
+                                                "success_handler": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "Webauthn\\Bundle\\Service\\DefaultSuccessHandler"
+                                                },
+                                                "failure_handler": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "Webauthn\\Bundle\\Service\\DefaultFailureHandler"
+                                                },
+                                                "options_handler": {
+                                                    "$ref": "#/$defs/types/scalar",
+                                                    "default": "Webauthn\\Bundle\\Security\\Handler\\DefaultRequestOptionsHandler"
+                                                },
+                                                "allowed_origins": {
+                                                    "$ref": "#/$defs/types/object_null_or_boolean",
+                                                    "additionalProperties": {
+                                                        "$ref": "#/$defs/types/scalar"
+                                                    }
+                                                },
+                                                "allow_subdomains": {
+                                                    "$ref": "#/$defs/types/boolean",
+                                                    "default": false
+                                                },
+                                                "secured_rp_ids": {
+                                                    "$ref": "#/$defs/types/object_null_or_boolean",
+                                                    "additionalProperties": {
+                                                        "$ref": "#/$defs/types/scalar"
+                                                    },
+                                                    "deprecated": true,
+                                                    "description": "Deprecated since web-auth/webauthn-symfony-bundle 5.2.0: The \"secured_rp_ids\" node is deprecated. Please use \"allowed_origins\" and \"allow_subdomains\" instead."
+                                                }
+                                            },
+                                            "additionalProperties": false,
+                                            "default": {
+                                                "options_method": "POST",
+                                                "result_method": "POST",
+                                                "result_path": null,
+                                                "host": null,
+                                                "profile": "default",
+                                                "options_builder": null,
+                                                "options_storage": null,
+                                                "success_handler": "Webauthn\\Bundle\\Service\\DefaultSuccessHandler",
+                                                "failure_handler": "Webauthn\\Bundle\\Service\\DefaultFailureHandler",
+                                                "options_handler": "Webauthn\\Bundle\\Security\\Handler\\DefaultRequestOptionsHandler",
+                                                "allowed_origins": [],
+                                                "allow_subdomains": false,
+                                                "secured_rp_ids": []
+                                            }
+                                        }
+                                    }
+                                },
+                                "additionalProperties": false
+                            },
+                            {
+                                "type": [
+                                    "boolean"
+                                ]
+                            }
+                        ],
+                        "default": {
+                            "enabled": false,
+                            "creation": [],
+                            "request": []
+                        }
+                    },
+                    "passkey_endpoints": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/types/object_null",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    },
+                                    "enroll": {
+                                        "anyOf": [
+                                            {
+                                                "$ref": "#/$defs/types/object_null_or_true",
+                                                "properties": {
+                                                    "path": {
+                                                        "$ref": "#/$defs/types/scalar",
+                                                        "description": "The absolute HTTPS URL or Symfony route name.",
+                                                        "examples": [
+                                                            [
+                                                                "https://example.com/enroll",
+                                                                "app_passkey_enroll"
+                                                            ]
+                                                        ]
+                                                    },
+                                                    "params": {
+                                                        "anyOf": [
+                                                            {
+                                                                "$ref": "#/$defs/types/array_null_or_boolean",
+                                                                "items": {
+                                                                    "$ref": "#/$defs/types/variable"
+                                                                }
+                                                            },
+                                                            {
+                                                                "$ref": "#/$defs/types/object_null_or_boolean",
+                                                                "additionalProperties": {
+                                                                    "$ref": "#/$defs/types/variable"
+                                                                }
+                                                            }
+                                                        ],
+                                                        "description": "Route parameters (only used when path is a Symfony route name)."
+                                                    }
+                                                },
+                                                "additionalProperties": false
+                                            },
+                                            {
+                                                "type": [
+                                                    "string"
+                                                ]
+                                            }
+                                        ],
+                                        "description": "URL to the passkey enrollment/creation interface."
+                                    },
+                                    "manage": {
+                                        "anyOf": [
+                                            {
+                                                "$ref": "#/$defs/types/object_null_or_true",
+                                                "properties": {
+                                                    "path": {
+                                                        "$ref": "#/$defs/types/scalar",
+                                                        "description": "The absolute HTTPS URL or Symfony route name.",
+                                                        "examples": [
+                                                            [
+                                                                "https://example.com/enroll",
+                                                                "app_passkey_enroll"
+                                                            ]
+                                                        ]
+                                                    },
+                                                    "params": {
+                                                        "anyOf": [
+                                                            {
+                                                                "$ref": "#/$defs/types/array_null_or_boolean",
+                                                                "items": {
+                                                                    "$ref": "#/$defs/types/variable"
+                                                                }
+                                                            },
+                                                            {
+                                                                "$ref": "#/$defs/types/object_null_or_boolean",
+                                                                "additionalProperties": {
+                                                                    "$ref": "#/$defs/types/variable"
+                                                                }
+                                                            }
+                                                        ],
+                                                        "description": "Route parameters (only used when path is a Symfony route name)."
+                                                    }
+                                                },
+                                                "additionalProperties": false
+                                            },
+                                            {
+                                                "type": [
+                                                    "string"
+                                                ]
+                                            }
+                                        ],
+                                        "description": "URL to the passkey management interface."
+                                    },
+                                    "prf_usage_details": {
+                                        "anyOf": [
+                                            {
+                                                "$ref": "#/$defs/types/object_null_or_true",
+                                                "properties": {
+                                                    "path": {
+                                                        "$ref": "#/$defs/types/scalar",
+                                                        "description": "The absolute HTTPS URL or Symfony route name.",
+                                                        "examples": [
+                                                            [
+                                                                "https://example.com/enroll",
+                                                                "app_passkey_enroll"
+                                                            ]
+                                                        ]
+                                                    },
+                                                    "params": {
+                                                        "anyOf": [
+                                                            {
+                                                                "$ref": "#/$defs/types/array_null_or_boolean",
+                                                                "items": {
+                                                                    "$ref": "#/$defs/types/variable"
+                                                                }
+                                                            },
+                                                            {
+                                                                "$ref": "#/$defs/types/object_null_or_boolean",
+                                                                "additionalProperties": {
+                                                                    "$ref": "#/$defs/types/variable"
+                                                                }
+                                                            }
+                                                        ],
+                                                        "description": "Route parameters (only used when path is a Symfony route name)."
+                                                    }
+                                                },
+                                                "additionalProperties": false
+                                            },
+                                            {
+                                                "type": [
+                                                    "string"
+                                                ]
+                                            }
+                                        ],
+                                        "description": "URL to informational page about PRF (Pseudo-Random Function) extension usage."
+                                    }
+                                },
+                                "additionalProperties": false
+                            },
+                            {
+                                "type": [
+                                    "boolean"
+                                ]
+                            }
+                        ],
+                        "default": {
+                            "enabled": false
+                        },
+                        "description": "Enable the .well-known/passkey-endpoints discovery endpoint as defined in the W3C Passkey Endpoints specification."
+                    }
+                },
+                "additionalProperties": false,
+                "default": {
+                    "fake_credential_generator": "Webauthn\\SimpleFakeCredentialGenerator",
+                    "clock": "webauthn.clock.default",
+                    "options_storage": "Webauthn\\Bundle\\Security\\Storage\\SessionStorage",
+                    "event_dispatcher": "Psr\\EventDispatcher\\EventDispatcherInterface",
+                    "http_client": "webauthn.http_client.default",
+                    "logger": "webauthn.logger.default",
+                    "credential_repository": "Webauthn\\Bundle\\Repository\\DummyPublicKeyCredentialSourceRepository",
+                    "user_repository": "Webauthn\\Bundle\\Repository\\DummyPublicKeyCredentialUserEntityRepository",
+                    "allowed_origins": [],
+                    "allow_subdomains": false,
+                    "secured_rp_ids": [],
+                    "counter_checker": "Webauthn\\Counter\\ThrowExceptionIfInvalid",
+                    "top_origin_validator": null,
+                    "creation_profiles": [],
+                    "request_profiles": [],
+                    "client_override_policy": {
+                        "user_verification": {
+                            "enabled": false,
+                            "allowed_values": [
+                                "required",
+                                "preferred"
+                            ]
+                        },
+                        "authenticator_attachment": {
+                            "enabled": true,
+                            "allowed_values": [
+                                "platform",
+                                "cross-platform"
+                            ]
+                        },
+                        "resident_key": {
+                            "enabled": true,
+                            "allowed_values": [
+                                "required",
+                                "preferred",
+                                "discouraged"
+                            ]
+                        },
+                        "attestation_conveyance": {
+                            "enabled": true,
+                            "allowed_values": [
+                                "indirect",
+                                "direct",
+                                "enterprise"
+                            ]
+                        },
+                        "extensions": {
+                            "enabled": true
+                        },
+                        "mediation": {
+                            "enabled": false,
+                            "allowed_values": [
+                                "default",
+                                "conditional"
+                            ]
+                        }
+                    },
+                    "metadata": {
+                        "enabled": false,
+                        "certificate_chain_checker": "Webauthn\\MetadataService\\CertificateChain\\PhpCertificateChainValidator",
+                        "tpm_acknowledge_insecure_algorithm": false
+                    },
+                    "controllers": {
+                        "enabled": false,
+                        "creation": [],
+                        "request": []
+                    },
+                    "passkey_endpoints": {
+                        "enabled": false
+                    }
+                }
             }
         }
     },
@@ -10261,11 +11521,17 @@
         "type_info": {
             "$ref": "#/$defs/nodes/type_info"
         },
+        "uid": {
+            "$ref": "#/$defs/nodes/uid"
+        },
         "validation": {
             "$ref": "#/$defs/nodes/validation"
         },
         "web_link": {
             "$ref": "#/$defs/nodes/web_link"
+        },
+        "webauthn": {
+            "$ref": "#/$defs/nodes/webauthn"
         },
         "when@dev": {
             "$ref": "#/$defs/types/object_null",
@@ -10336,6 +11602,9 @@
                 "type_info": {
                     "$ref": "#/$defs/nodes/type_info"
                 },
+                "uid": {
+                    "$ref": "#/$defs/nodes/uid"
+                },
                 "validation": {
                     "$ref": "#/$defs/nodes/validation"
                 },
@@ -10344,6 +11613,9 @@
                 },
                 "web_profiler": {
                     "$ref": "#/$defs/nodes/web_profiler"
+                },
+                "webauthn": {
+                    "$ref": "#/$defs/nodes/webauthn"
                 }
             },
             "additionalProperties": false
@@ -10420,6 +11692,9 @@
                 "type_info": {
                     "$ref": "#/$defs/nodes/type_info"
                 },
+                "uid": {
+                    "$ref": "#/$defs/nodes/uid"
+                },
                 "validation": {
                     "$ref": "#/$defs/nodes/validation"
                 },
@@ -10428,6 +11703,9 @@
                 },
                 "web_profiler": {
                     "$ref": "#/$defs/nodes/web_profiler"
+                },
+                "webauthn": {
+                    "$ref": "#/$defs/nodes/webauthn"
                 }
             },
             "additionalProperties": false
@@ -10500,11 +11778,17 @@
                 "type_info": {
                     "$ref": "#/$defs/nodes/type_info"
                 },
+                "uid": {
+                    "$ref": "#/$defs/nodes/uid"
+                },
                 "validation": {
                     "$ref": "#/$defs/nodes/validation"
                 },
                 "web_link": {
                     "$ref": "#/$defs/nodes/web_link"
+                },
+                "webauthn": {
+                    "$ref": "#/$defs/nodes/webauthn"
                 }
             }
         }

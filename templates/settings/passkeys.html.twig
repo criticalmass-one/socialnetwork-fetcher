@@ -1,0 +1,68 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Passkeys - Social Network Fetcher{% endblock %}
+
+{% block page_title %}Passkeys{% endblock %}
+
+{% block topbar_actions %}
+    <a href="{{ path('app_settings') }}" class="btn btn-secondary">
+        <i class="fas fa-arrow-left me-1"></i>Einstellungen
+    </a>
+{% endblock %}
+
+{% block body %}
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="data-card mb-4"
+                 data-controller="passkey-register"
+                 data-passkey-register-options-url-value="{{ path('app_settings_passkeys') }}/options"
+                 data-passkey-register-result-url-value="{{ path('app_settings_passkeys') }}">
+                <div class="data-card-header">Passkeys für den Admin-Zugang</div>
+                <div class="data-card-body">
+                    <p class="text-muted">
+                        Anmeldung per Fingerabdruck, Gesicht oder Geräte-PIN. Das Passwort bleibt weiterhin gültig.
+                    </p>
+
+                    {% for passkey in passkeys %}
+                        <div class="passkey-row d-flex flex-wrap gap-2 align-items-center border-top py-3">
+                            <div class="flex-grow-1">
+                                <form method="post" action="{{ path('app_settings_passkey_rename', {id: passkey.id}) }}" class="d-flex gap-2">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('rename-passkey-' ~ passkey.id) }}">
+                                    <input type="text" name="name" value="{{ passkey.name }}" maxlength="{{ nameMaxLength }}"
+                                           class="form-control form-control-sm" aria-label="Name des Passkeys" required>
+                                    <button type="submit" class="btn btn-secondary btn-sm">Umbenennen</button>
+                                </form>
+                                <div class="text-muted small mt-1">
+                                    Hinzugefügt am {{ passkey.createdAt|date('d.m.Y') }} ·
+                                    {{ passkey.lastUsedAt ? 'zuletzt genutzt ' ~ passkey.lastUsedAt|date('d.m.Y H:i') : 'noch nicht genutzt' }}
+                                </div>
+                            </div>
+                            <form method="post" action="{{ path('app_settings_passkey_delete', {id: passkey.id}) }}"
+                                  data-controller="confirm"
+                                  data-confirm-message-value="Passkey &quot;{{ passkey.name }}&quot; wirklich entfernen? Eine Anmeldung damit ist danach nicht mehr möglich.">
+                                <input type="hidden" name="_token" value="{{ csrf_token('delete-passkey-' ~ passkey.id) }}">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">
+                                    <i class="fas fa-trash me-1"></i>Entfernen
+                                </button>
+                            </form>
+                        </div>
+                    {% else %}
+                        <p>Noch kein Passkey hinterlegt.</p>
+                    {% endfor %}
+
+                    <div class="alert alert-danger mt-3" role="alert" data-passkey-register-target="error" hidden></div>
+                    <p class="text-muted" data-passkey-register-target="unsupported" hidden>
+                        Dieser Browser unterstützt keine Passkeys.
+                    </p>
+                    <button type="button" class="btn-primary-custom mt-3"
+                            data-passkey-register-target="button"
+                            data-action="passkey-register#add">
+                        <i class="fas fa-plus me-1"></i>Passkey hinzufügen
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% include '_partials/_delete_modal.html.twig' %}
+{% endblock %}
