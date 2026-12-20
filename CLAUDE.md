@@ -433,7 +433,10 @@ Antworten ohne Beiträge (ruhige, private, gelöschte Konten) werden nicht berec
   **Veranstaltungs-Links nie auf Bright Data umstellen.**
 - **Threads und TikTok** (Test 20.12.2026): 8 von 8 bzw. 9 von 9 Beiträgen, Kennungen und Zeiten identisch mit dem Bestand.
   Threads-Dataset: `discover_by=profile` mit `profile_url`, ohne Ausschlussliste.
-- Nicht getestet: Twitter, Facebook-Gruppen.
+- **Entscheidung 21.12.2026: Twitter/X, Facebook-Gruppen sowie Gruppen- und Veranstaltungs-Links unter `facebook_page`
+  werden nicht mehr abgerufen** und nicht an Bright Data angebunden (Twitter: nur noch 4 von 221 Profilen aktiv). Die
+  Profile bleiben mit ihren Beiträgen erhalten; ohne Fetcher überspringt der Abruflauf sie. Nicht neu vorschlagen, solange
+  der Nutzer nicht selbst danach fragt.
 
 ## ScrapeCreators (bisheriger Plan, überholt durch Bright Data)
 
