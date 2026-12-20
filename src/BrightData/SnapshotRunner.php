@@ -34,7 +34,7 @@ class SnapshotRunner
     private const MAX_DAYS_BACK = 90;
     private const FIRST_FETCH_DAYS = 30;
 
-    /** Keeps a daily profile in its slot, see FetchScheduler. */
+    /** Keeps a profile in its slot, see FetchScheduler. */
     private const GRACE_MINUTES = 15;
 
     public function __construct(
@@ -46,7 +46,7 @@ class SnapshotRunner
         private readonly FetchScheduler $fetchScheduler,
         private readonly EntityManagerInterface $entityManager,
         private readonly LoggerInterface $logger,
-        private readonly int $brightDataMinIntervalHours = 24,
+        private readonly int $brightDataMinIntervalHours = 6,
     ) {
     }
 

@@ -54,7 +54,7 @@ Key environment variables:
 | `SCRAPECREATORS_API_KEY` | ScrapeCreators API key (Instagram and Threads for profiles switched to `fetchProvider=scrapecreators`) | — |
 | `SCRAPECREATORS_MIN_INTERVAL_HOURS` | Minimum hours between two ScrapeCreators fetches of one profile (`0` = none) | `24` |
 | `BRIGHTDATA_API_KEY` | Bright Data API key (Instagram and Facebook pages for profiles switched to `fetchProvider=brightdata`) | — |
-| `BRIGHTDATA_MIN_INTERVAL_HOURS` | Hours between two Bright Data fetches of a profile without its own rhythm | `24` |
+| `BRIGHTDATA_MIN_INTERVAL_HOURS` | Hours between two Bright Data fetches of a profile without its own rhythm | `6` |
 | `SMART_FETCH_MIN_HOURS` / `SMART_FETCH_MAX_HOURS` | Bounds of the smart fetch rhythm (`fetchMode=smart`) in hours | `3` / `72` |
 | `WEB_ADMIN_USERNAME` | Web UI admin username | `admin` |
 | `WEB_ADMIN_PASSWORD_HASH` | Bcrypt hash for web login | `$2y$13$changeme` |
