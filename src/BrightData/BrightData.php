@@ -45,7 +45,7 @@ class BrightData implements BrightDataInterface
                 'num_of_posts' => self::MAX_POSTS_PER_PROFILE,
                 'start_date' => $input['since']->format('m-d-Y'),
                 'end_date' => $input['until']->format('m-d-Y'),
-            ], $inputs),
+            ] + (($input['exclude'] ?? []) !== [] ? ['posts_to_not_include' => array_map(strval(...), array_values($input['exclude']))] : []), $inputs),
         ]);
 
         $snapshotId = $data['snapshot_id'] ?? null;

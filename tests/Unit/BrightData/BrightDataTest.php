@@ -80,4 +80,17 @@ class BrightDataTest extends TestCase
     {
         return new BrightData(new MockHttpClient($responses), 'geheim');
     }
+
+    public function testKnownPostsAreExcludedAsStrings(): void
+    {
+        $response = new MockResponse('{"snapshot_id":"sd_1"}');
+        (new BrightData(new MockHttpClient($response), 'geheim'))->trigger('instagram_profile', [[
+            'url' => 'https://example.com/a',
+            'since' => new \DateTimeImmutable('2026-11-18'),
+            'until' => new \DateTimeImmutable('2026-12-20'),
+            'exclude' => ['4052361701126173585'],
+        ]]);
+
+        self::assertStringContainsString('"posts_to_not_include":["4052361701126173585"]', $response->getRequestOptions()['body']);
+    }
 }

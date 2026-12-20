@@ -12,7 +12,7 @@ interface BrightDataInterface
      * Starts one collection for many profiles and returns its snapshot id. The
      * collection runs at Bright Data for minutes; poll it with isReady().
      *
-     * @param list<array{url: string, since: \DateTimeInterface, until: \DateTimeInterface}> $inputs
+     * @param list<array{url: string, since: \DateTimeInterface, until: \DateTimeInterface, exclude?: list<string>}> $inputs exclude: post ids not to return (and not to bill)
      *
      * @throws BrightDataException
      */

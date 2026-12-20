@@ -14,6 +14,8 @@ class PostConverter
 
     private const TITLE_LENGTH = 120;
 
+    private const SHORTCODE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
     public static function convert(string $network, int $profileId, array $post): ?Item
     {
         return match ($network) {
@@ -21,6 +23,51 @@ class PostConverter
             BrightDataInterface::NETWORK_FACEBOOK => self::convertFacebook($profileId, $post),
             default => null,
         };
+    }
+
+    /**
+     * Bright Data's post_id of an item we already have, for posts_to_not_include.
+     * Instagram's id is the shortcode read as a base-64 number, so it also works
+     * for items that came from RSS.app. Facebook items carry it in their
+     * identifier or, when an RSS.app item was adopted, in raw.
+     */
+    public static function knownPostId(string $network, string $uniqueIdentifier, ?string $raw): ?string
+    {
+        if ($network === BrightDataInterface::NETWORK_INSTAGRAM) {
+            return preg_match('#instagram\.com/(?:[^/]+/)?(?:p|reels?|tv)/([A-Za-z0-9_-]+)#', $uniqueIdentifier, $match)
+                ? self::shortcodeToId($match[1])
+                : null;
+        }
+
+        if ($network !== BrightDataInterface::NETWORK_FACEBOOK) {
+            return null;
+        }
+
+        if (preg_match('#^https://www\.facebook\.com/(\d+)$#', $uniqueIdentifier, $match)) {
+            return $match[1];
+        }
+
+        $data = json_decode((string) $raw, true);
+
+        return is_array($data) && ($data['provider'] ?? null) === self::PROVIDER ? self::string($data['id'] ?? null) : null;
+    }
+
+    /** Longer shortcodes (private posts) carry the id in their first eleven characters. */
+    private static function shortcodeToId(string $code): ?string
+    {
+        $id = 0;
+
+        foreach (str_split(substr($code, 0, 11)) as $char) {
+            $value = strpos(self::SHORTCODE_ALPHABET, $char);
+
+            if ($value === false || $id > intdiv(PHP_INT_MAX - $value, 64)) {
+                return null;
+            }
+
+            $id = $id * 64 + $value;
+        }
+
+        return (string) $id;
     }
 
     /**

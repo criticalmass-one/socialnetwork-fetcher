@@ -6,6 +6,7 @@ use App\Entity\BrightDataSnapshot;
 use App\Entity\Profile;
 use App\FeedFetcher\FetchScheduler;
 use App\Repository\BrightDataSnapshotRepository;
+use App\Repository\ItemRepository;
 use App\Repository\ProfileRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -19,8 +20,15 @@ class SnapshotRunner
     /** A collection that is not done after this time is given up. */
     private const MAX_AGE_HOURS = 24;
 
-    /** Posts are requested from this many days before the last success … */
+    /**
+     * Posts are requested from this many days before the last success … The
+     * overlap costs nothing: posts we already have are excluded by id, and
+     * excluded posts are not billed.
+     */
     private const OVERLAP_DAYS = 1;
+
+    /** Upper bound of excluded ids per profile, keeps the request small. */
+    private const MAX_EXCLUDED = 300;
 
     /** … but at most this far back, and this far for a profile without success. */
     private const MAX_DAYS_BACK = 90;
@@ -34,6 +42,7 @@ class SnapshotRunner
         private readonly SnapshotImporter $importer,
         private readonly BrightDataSnapshotRepository $snapshotRepository,
         private readonly ProfileRepository $profileRepository,
+        private readonly ItemRepository $itemRepository,
         private readonly FetchScheduler $fetchScheduler,
         private readonly EntityManagerInterface $entityManager,
         private readonly LoggerInterface $logger,
@@ -141,11 +150,13 @@ class SnapshotRunner
             $inputs = [];
 
             foreach ($group as $profile) {
+                $since = $this->startDate($profile, $now);
                 $urls[$profile->getId()] = (string) $profile->getIdentifier();
                 $inputs[] = [
                     'url' => (string) $profile->getIdentifier(),
-                    'since' => $this->startDate($profile, $now),
+                    'since' => $since,
                     'until' => $now,
+                    'exclude' => $this->knownPostIds($network, $profile, $since),
                 ];
             }
 
@@ -212,6 +223,27 @@ class SnapshotRunner
             '-%d minutes',
             max(0, $this->brightDataMinIntervalHours * 60 - self::GRACE_MINUTES),
         ));
+    }
+
+    /**
+     * Ids of the posts we already have from the requested period. The start
+     * date is a plain date in an unknown time zone, so one more day is covered.
+     *
+     * @return list<string>
+     */
+    private function knownPostIds(string $network, Profile $profile, \DateTimeImmutable $since): array
+    {
+        $ids = [];
+
+        foreach ($this->itemRepository->findIdentifiersSince($profile, $since->setTime(0, 0)->modify('-1 day')) as $row) {
+            $id = PostConverter::knownPostId($network, $row['uniqueIdentifier'], $row['raw']);
+
+            if ($id !== null) {
+                $ids[$id] = true;
+            }
+        }
+
+        return array_map(strval(...), array_slice(array_keys($ids), 0, self::MAX_EXCLUDED));
     }
 
     private function startDate(Profile $profile, \DateTimeImmutable $now): \DateTimeImmutable

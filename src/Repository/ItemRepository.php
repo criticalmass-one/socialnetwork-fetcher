@@ -25,6 +25,23 @@ class ItemRepository extends ServiceEntityRepository
     }
 
     /**
+     * uniqueIdentifier and raw of the profile's items published since the given time.
+     *
+     * @return list<array{uniqueIdentifier: string, raw: ?string}>
+     */
+    public function findIdentifiersSince(Profile|int $profile, \DateTimeImmutable $since): array
+    {
+        return $this->createQueryBuilder('i')
+            ->select('i.uniqueIdentifier', 'i.raw')
+            ->where('i.profile = :profile')
+            ->andWhere('i.dateTime >= :since')
+            ->setParameter('profile', $profile)
+            ->setParameter('since', $since)
+            ->getQuery()
+            ->getArrayResult();
+    }
+
+    /**
      * Items of a profile that have no media yet (mediaStatus null) or whose last
      * download attempt failed. Used to (re)queue media downloads.
      *

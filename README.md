@@ -193,7 +193,7 @@ php bin/console app:brightdata:sync --dry-run  # list the profiles that are due
 ```
 
 - A collection takes minutes, so the command never waits: one run requests all due profiles of a network at once, a later run imports the result. The "fetch now" button also only places a request.
-- Billing is per returned post; rows without posts (quiet, private or deleted accounts) are not charged. Each request therefore asks only for posts since the day before the last success (at most 90 days back, 30 for a new profile) and at most 100 posts per profile. A profile waiting for a result is not requested again; a failed request counts as an attempt.
+- Billing is per returned post; rows without posts (quiet, private or deleted accounts) are not charged. Each request asks for posts since the day before the last success (at most 90 days back, 30 for a new profile), at most 100 per profile, and passes the ids of the posts we already have from that period as `posts_to_not_include`. Excluded posts are neither returned nor billed, so each post is paid once and the fetch interval does not change the cost. A profile waiting for a result is not requested again; a failed request counts as an attempt.
 - Without its own rhythm (`fetchMode`) a profile is fetched every `BRIGHTDATA_MIN_INTERVAL_HOURS` hours. `app:fetch-scheduled` and `fetch-feed` skip these profiles.
 - Existing items are updated, not duplicated: Instagram by permalink, Facebook by publishing time, because Facebook's `pfbid` addresses are not stable.
 - Collections are kept in `bright_data_snapshot` with their record count.

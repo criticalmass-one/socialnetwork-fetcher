@@ -95,4 +95,18 @@ class PostConverterTest extends TestCase
         self::assertNull(PostConverter::convert('facebook_page', 7, self::facebook(['date_posted' => null])));
         self::assertNull(PostConverter::convert('facebook_page', 7, self::facebook(['date_posted' => 'kaputt'])));
     }
+
+    public function testKnownPostIdsForExclusion(): void
+    {
+        // Ids as Bright Data returned them for these posts (20.12.2026).
+        self::assertSame('4052361701126173585', PostConverter::knownPostId('instagram_profile', 'https://www.instagram.com/p/Dg84X8xBfOR', null));
+        self::assertSame('4043943926590994939', PostConverter::knownPostId('instagram_profile', 'https://www.instagram.com/edcriticalmass/reel/Dge-ZNUDfn7/', null));
+        self::assertNull(PostConverter::knownPostId('instagram_profile', 'https://www.instagram.com/p/zzzzzzzzzzz', null), 'too large for an int');
+        self::assertNull(PostConverter::knownPostId('instagram_profile', 'https://www.instagram.com/edcriticalmass/', null));
+
+        self::assertSame('1482758667321390', PostConverter::knownPostId('facebook_page', 'https://www.facebook.com/1482758667321390', null));
+        self::assertSame('77', PostConverter::knownPostId('facebook_page', 'https://m.facebook.com/x/posts/pfbidAlt', '{"provider":"brightdata","id":"77"}'));
+        self::assertNull(PostConverter::knownPostId('facebook_page', 'https://m.facebook.com/x/posts/pfbidAlt', '{"title":"RSS.app"}'));
+        self::assertNull(PostConverter::knownPostId('twitter', 'https://www.facebook.com/1', null));
+    }
 }

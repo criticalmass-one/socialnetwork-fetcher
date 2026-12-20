@@ -69,6 +69,24 @@ class SnapshotRunnerTest extends AbstractWebTestCase
         self::assertCount(1, $this->api->triggered);
     }
 
+    public function testPostsWeAlreadyHaveAreExcluded(): void
+    {
+        $profile = $this->profile(97001, 'instagram_profile', 'https://www.instagram.com/bd_bekannt/');
+        $profile->setLastFetchSuccessDateTime(new \DateTimeImmutable('2026-12-19 12:00'));
+
+        foreach (['Dg84X8xBfOR' => '2026-12-19 08:00', 'Dge-ZNUDfn7' => '2026-12-17 09:00', 'DgKcHGbjczV' => '2026-11-25 11:00'] as $code => $date) {
+            $this->entityManager()->persist((new Item())->setProfile($profile)->setUniqueIdentifier('https://www.instagram.com/p/' . $code)
+                ->setPermalink('https://www.instagram.com/p/' . $code)->setText('')->setDateTime(new \DateTimeImmutable($date)));
+        }
+        $this->entityManager()->flush();
+
+        $this->runner()->request([$profile], $this->now);
+
+        $exclude = $this->api->triggered[0][1][0]['exclude'];
+        sort($exclude);
+        self::assertSame(['4043943926590994939', '4052361701126173585'], $exclude, 'only from the requested period, plus a day');
+    }
+
     public function testOnlySwitchedProfilesWhoseIntervalIsOverAreDue(): void
     {
         $this->profile(97001, 'instagram_profile', 'https://www.instagram.com/bd_rss/')->setFetchProvider(null);
