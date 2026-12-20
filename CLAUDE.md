@@ -167,15 +167,15 @@ RSS.app keeps deactivating Instagram feeds, so Instagram and Threads can be read
 - **`PostConverter`** — builds the item. The permalink deliberately has the exact form RSS.app stored (`https://www.instagram.com/p/<code>` without trailing slash, also for reels; `https://threads.net/@<name>/post/<code>`), because the persister dedupes on `uniqueIdentifier` — changing the form would duplicate every item of a switched profile. `raw` is a compact summary with `provider: scrapecreators` and `media[]` (direct CDN URLs, largest version each).
 - **Media**: `MediaUrlExtractor` recognises that payload (`hasDirectMedia()`), returns the picture URLs / the video file URL, and `MediaDownloadService` skips the yt-dlp photo extraction for such items. The server can load these CDN URLs although Instagram itself blocks it. The URLs expire; every fetch rewrites `raw`, so a later retry uses fresh ones.
 
-### Bright Data (Instagram and Facebook pages, per profile)
+### Bright Data (Instagram, Facebook pages, Threads, TikTok, per profile)
 
 `src/BrightData/`, switched by `Profile.fetchProvider = brightdata`. Unlike the other providers it has **no NetworkFeedFetcher**: a collection takes minutes, so `app:brightdata:sync` (own cron) requests it in one run and imports it in a later one.
 
 - **`SnapshotRunner`** — `collect()` closes finished collections, `findDue()` picks profiles (`BRIGHTDATA_MIN_INTERVAL_HOURS`, or `FetchScheduler` when `fetchMode` is set), `request()` orders one collection per network. `FeedFetcher` filters these profiles out entirely; passing them through would write back stale fetch dates.
 - **`BrightDataSnapshot`** (table `bright_data_snapshot`) — stored *before* the request, so a crash or timeout never orders (and bills) twice. Open snapshots block their profiles; given up after 24 hours.
-- **Cost guard**: billed per returned post, rows without posts are free. Start date = last success − 1 day (at most 90 days), 100 posts per profile, and the ids of posts we already have from that period go along as `posts_to_not_include` (`PostConverter::knownPostId()`: Instagram decodes the shortcode, so RSS.app items work too; Facebook reads `facebook.com/<post_id>` or `raw.id`). Excluded posts are not billed (tested 20.12.2026), so the interval (default 6 h) does not change the cost. A failed request counts as an attempt.
+- **Cost guard**: billed per returned post, rows without posts are free. Start date = last success − 1 day (at most 90 days), 100 posts per profile, and the ids of posts we already have from that period go along as `posts_to_not_include` (`PostConverter::knownPostId()`: Instagram decodes the shortcode, so RSS.app items work too; Facebook reads `facebook.com/<post_id>` or `raw.id`; TikTok the number in `/video/<id>`). **Threads** rejects `posts_to_not_include` (and `url`/`num_of_posts`: it takes only `profile_url` and dates), so its overlap is billed — negligible at its volume. Excluded posts are not billed (tested 20.12.2026), so the interval (default 6 h) does not change the cost. A failed request counts as an attempt.
 - **`SnapshotImporter`** — `error_code` is `dead_page` for quiet, private and deleted accounts alike; only the message ("… for the specified period") marks a quiet one as success. `lastFetchSuccessDateTime` is the time of the request. Media is queued (`mediaStatus=pending`).
-- **`PostConverter`** — Instagram uses the same permalink form as RSS.app. Facebook's `pfbid` URLs are unstable: new items use `https://www.facebook.com/<post_id>` as `uniqueIdentifier`, existing ones are matched by profile and publishing second and keep theirs. Text and pictures of shared posts come from `original_post`.
+- **`PostConverter`** — Instagram uses the same permalink form as RSS.app. Facebook's `pfbid` URLs are unstable: new items use `https://www.facebook.com/<post_id>` as `uniqueIdentifier`, existing ones are matched by profile and publishing second and keep theirs. Text and pictures of shared posts come from `original_post`. Threads uses RSS.app's `https://threads.net/@<name>/post/<code>`, TikTok `https://www.tiktok.com/@<name>/video/<id>`. A TikTok video entry names the post, not the expiring CDN file, so yt-dlp fetches it.
 - **Trap**: switching a Facebook page back to RSS.app duplicates the posts that Bright Data created.
 
 ### Per-Profile Fetch Rhythm
@@ -450,7 +450,9 @@ Antworten ohne Beiträge (ruhige, private, gelöschte Konten) werden nicht berec
   (`https://www.instagram.com/name/`). Die Zuordnung ignoriert deshalb Schema, `www.`/`m.` und Schrägstrich (PR #157).
 - Von den 1.231 Profilen in `facebook_page` sind 1.057 Links auf einzelne Veranstaltungen. Nur 174 sind echte Seiten.
   **Veranstaltungs-Links nie auf Bright Data umstellen.**
-- Nicht getestet: Threads, Twitter, TikTok, Facebook-Gruppen.
+- **Threads und TikTok** (Test 20.12.2026): 8 von 8 bzw. 9 von 9 Beiträgen, Kennungen und Zeiten identisch mit dem Bestand.
+  Threads-Dataset: `discover_by=profile` mit `profile_url`, ohne Ausschlussliste.
+- Nicht getestet: Twitter, Facebook-Gruppen.
 
 ## ScrapeCreators (bisheriger Plan)
 

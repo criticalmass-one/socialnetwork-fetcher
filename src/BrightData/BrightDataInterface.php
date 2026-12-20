@@ -6,7 +6,9 @@ interface BrightDataInterface
 {
     public const NETWORK_INSTAGRAM = 'instagram_profile';
     public const NETWORK_FACEBOOK = 'facebook_page';
-    public const NETWORKS = [self::NETWORK_INSTAGRAM, self::NETWORK_FACEBOOK];
+    public const NETWORK_THREADS = 'threads_profile';
+    public const NETWORK_TIKTOK = 'tiktok';
+    public const NETWORKS = [self::NETWORK_INSTAGRAM, self::NETWORK_FACEBOOK, self::NETWORK_THREADS, self::NETWORK_TIKTOK];
 
     /**
      * Starts one collection for many profiles and returns its snapshot id. The

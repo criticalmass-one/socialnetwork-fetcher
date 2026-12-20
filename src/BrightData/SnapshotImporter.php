@@ -53,8 +53,10 @@ class SnapshotImporter
         $rowsByUrl = [];
 
         foreach ($records as $record) {
-            // Instagram rows name the post in "input" and the profile in "discovery_input".
-            $url = $record['discovery_input']['url'] ?? $record['input']['url'] ?? null;
+            // Discovered rows name the post in "input" and the profile in "discovery_input";
+            // Threads calls the profile field profile_url.
+            $url = $record['discovery_input']['url'] ?? $record['discovery_input']['profile_url']
+                ?? $record['input']['url'] ?? $record['input']['profile_url'] ?? null;
 
             if (is_string($url)) {
                 $rowsByUrl[self::normalizeUrl($url)][] = $record;

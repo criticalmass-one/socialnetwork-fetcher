@@ -53,7 +53,7 @@ Key environment variables:
 | `RSS_APP_API_SECRET` | RSS.app API secret | — |
 | `SCRAPECREATORS_API_KEY` | ScrapeCreators API key (Instagram and Threads for profiles switched to `fetchProvider=scrapecreators`) | — |
 | `SCRAPECREATORS_MIN_INTERVAL_HOURS` | Minimum hours between two ScrapeCreators fetches of one profile (`0` = none) | `24` |
-| `BRIGHTDATA_API_KEY` | Bright Data API key (Instagram and Facebook pages for profiles switched to `fetchProvider=brightdata`) | — |
+| `BRIGHTDATA_API_KEY` | Bright Data API key (Instagram, Facebook pages, Threads and TikTok for profiles switched to `fetchProvider=brightdata`) | — |
 | `BRIGHTDATA_MIN_INTERVAL_HOURS` | Hours between two Bright Data fetches of a profile without its own rhythm | `6` |
 | `SMART_FETCH_MIN_HOURS` / `SMART_FETCH_MAX_HOURS` | Bounds of the smart fetch rhythm (`fetchMode=smart`) in hours | `3` / `72` |
 | `WEB_ADMIN_USERNAME` | Web UI admin username | `admin` |
@@ -181,7 +181,7 @@ Instagram and Threads profiles can be fetched through the [ScrapeCreators](https
 
 ### Bright Data (alternative to RSS.app)
 
-Instagram profiles and Facebook pages can be fetched through [Bright Data](https://brightdata.com). Set **Abrufdienst** to *Bright Data* in the profile form, or `"fetchProvider": "brightdata"` via `PATCH /api/profiles/{id}`. Needs `BRIGHTDATA_API_KEY` and its own cron entry:
+Instagram profiles, Facebook pages, Threads and TikTok profiles can be fetched through [Bright Data](https://brightdata.com). Set **Abrufdienst** to *Bright Data* in the profile form, or `"fetchProvider": "brightdata"` via `PATCH /api/profiles/{id}`. Needs `BRIGHTDATA_API_KEY` and its own cron entry:
 
 ```
 */10 * * * * cd /path/to/app && php bin/console app:brightdata:sync >/dev/null 2>&1

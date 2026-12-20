@@ -21,6 +21,8 @@ class PostConverter
         return match ($network) {
             BrightDataInterface::NETWORK_INSTAGRAM => self::convertInstagram($profileId, $post),
             BrightDataInterface::NETWORK_FACEBOOK => self::convertFacebook($profileId, $post),
+            BrightDataInterface::NETWORK_THREADS => self::convertThreads($profileId, $post),
+            BrightDataInterface::NETWORK_TIKTOK => self::convertTikTok($profileId, $post),
             default => null,
         };
     }
@@ -39,6 +41,11 @@ class PostConverter
                 : null;
         }
 
+        if ($network === BrightDataInterface::NETWORK_TIKTOK) {
+            return preg_match('#tiktok\.com/@[^/]+/(?:video|photo)/(\d+)#', $uniqueIdentifier, $match) ? $match[1] : null;
+        }
+
+        // Threads takes no exclusion list.
         if ($network !== BrightDataInterface::NETWORK_FACEBOOK) {
             return null;
         }
@@ -141,6 +148,83 @@ class PostConverter
             'original_url' => self::string($original['post_url'] ?? null),
             'link' => self::string($post['post_external_link'] ?? null),
         ]);
+    }
+
+    /**
+     * Same permalink form as RSS.app and ScrapeCreators (threads.net, without
+     * www), so items of a switched profile are updated, not duplicated.
+     */
+    private static function convertThreads(int $profileId, array $post): ?Item
+    {
+        $code = self::string($post['post_id'] ?? null);
+        $name = self::string($post['profile_name'] ?? null);
+
+        if (preg_match('#threads\.(?:net|com)/@([^/]+)/post/([^/?]+)#', (string) self::string($post['url'] ?? null), $match)) {
+            [, $name, $code] = $match;
+        }
+
+        if ($code === null || $name === null) {
+            return null;
+        }
+
+        $permalink = sprintf('https://threads.net/@%s/post/%s', $name, $code);
+        $images = array_values(array_filter(is_array($post['images'] ?? null) ? $post['images'] : [], 'is_string'));
+        $videos = array_values(array_filter(is_array($post['videos'] ?? null) ? $post['videos'] : [], 'is_string'));
+        $media = [];
+
+        // A video's poster is the picture at the same position.
+        foreach ($videos as $index => $video) {
+            $media[] = self::media(true, $video, $images[$index] ?? null);
+        }
+
+        foreach (array_slice($images, count($videos)) as $image) {
+            $media[] = self::media(false, $image, null);
+        }
+
+        return self::build($profileId, $post + ['date_posted' => $post['post_time'] ?? null, 'likes' => $post['number_of_likes'] ?? null, 'num_comments' => $post['number_of_comments'] ?? null],
+            $permalink, $permalink, trim((string) self::string($post['post_content'] ?? null)), array_values(array_filter($media)), [
+                'network' => 'threads',
+                'id' => $code,
+                'code' => $code,
+                'owner' => $name,
+            ]);
+    }
+
+    /**
+     * TikTok's CDN addresses expire and want the session's cookies, so the
+     * video entry names the post itself, which yt-dlp reads reliably.
+     */
+    private static function convertTikTok(int $profileId, array $post): ?Item
+    {
+        $id = self::string($post['post_id'] ?? null);
+        $permalink = self::string($post['url'] ?? null);
+
+        if ($permalink === null || !preg_match('#^https://www\.tiktok\.com/@[^/]+/(?:video|photo)/\d+#', $permalink)) {
+            $handle = preg_match('#tiktok\.com/@([^/?]+)#', (string) self::string($post['profile_url'] ?? null), $match) ? $match[1] : null;
+            $permalink = $id !== null && $handle !== null ? sprintf('https://www.tiktok.com/@%s/video/%s', $handle, $id) : null;
+        }
+
+        if ($id === null || $permalink === null) {
+            return null;
+        }
+
+        $media = [];
+        $carousel = is_array($post['carousel_images'] ?? null) ? $post['carousel_images'] : [];
+
+        foreach ($carousel as $image) {
+            $media[] = self::media(false, is_array($image) ? ($image['url'] ?? null) : $image, null);
+        }
+
+        if ($carousel === []) {
+            $media[] = self::media(true, $permalink, $post['preview_image'] ?? null);
+        }
+
+        return self::build($profileId, $post + ['date_posted' => $post['create_time'] ?? null, 'likes' => $post['digg_count'] ?? null, 'num_comments' => $post['comment_count'] ?? null],
+            $permalink, $permalink, trim((string) self::string($post['description'] ?? null)), array_values(array_filter($media)), [
+                'network' => 'tiktok',
+                'id' => $id,
+                'owner' => self::string($post['profile_username'] ?? null),
+            ]);
     }
 
     private static function build(int $profileId, array $post, string $uniqueIdentifier, string $permalink, string $text, array $media, array $details): ?Item

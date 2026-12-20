@@ -36,6 +36,25 @@ class BrightDataTest extends TestCase
     {
         yield ['instagram_profile', 'dataset_id=gd_lk5ns7kz21pck8jpis&type=discover_new&discover_by=url&limit_per_input=100&include_errors=true'];
         yield ['facebook_page', 'dataset_id=gd_lkaxegm826bjpoo9m5&include_errors=true'];
+        yield ['tiktok', 'dataset_id=gd_lu702nij2f790tmv9h&type=discover_new&discover_by=profile_url&include_errors=true'];
+    }
+
+    public function testThreadsSendsOnlyProfileUrlAndDates(): void
+    {
+        $response = new MockResponse('{"snapshot_id":"sd_1"}');
+        (new BrightData(new MockHttpClient($response), 'geheim'))->trigger('threads_profile', [[
+            'url' => 'https://www.threads.com/@a',
+            'since' => new \DateTimeImmutable('2026-11-18'),
+            'until' => new \DateTimeImmutable('2026-12-20'),
+            'exclude' => ['x'],
+        ]]);
+
+        self::assertSame('dataset_id=gd_md75myxy14rihbjksa&type=discover_new&discover_by=profile&include_errors=true', parse_url($response->getRequestUrl(), PHP_URL_QUERY));
+        // Bright Data rejects url, num_of_posts and posts_to_not_include for this dataset.
+        self::assertSame(
+            [['profile_url' => 'https://www.threads.com/@a', 'start_date' => '11-18-2026', 'end_date' => '12-20-2026']],
+            json_decode($response->getRequestOptions()['body'], true),
+        );
     }
 
     public function testProgress(): void
