@@ -51,7 +51,6 @@ class TestFixtures extends Fixture implements DependentFixtureInterface
         $profileShared->setIdentifier('https://mastodon.social/@shared');
         $profileShared->setNetwork($networkMastodon);
         $profileShared->setCreatedAt(new \DateTimeImmutable());
-        $profileShared->setRssAppFeedId('fixture-feed-shared');
         $profileShared->setAdditionalData(['fixture_note' => 'shared']);
         $manager->persist($profileShared);
         $clientA->addProfile($profileShared);
@@ -73,16 +72,14 @@ class TestFixtures extends Fixture implements DependentFixtureInterface
         $manager->persist($profileOnlyB);
         $clientB->addProfile($profileOnlyB);
 
-        // RSS.app-based profile, intentionally linked to NO client and carrying NO items,
+        // Instagram profile, intentionally linked to NO client and carrying NO items,
         // so it stays invisible to the client-scoped API/timeline (keeping those tests
-        // untouched) while remaining reachable by the admin Web UI. Used to exercise the
-        // RSS.app feed re-link path on an identifier change.
+        // untouched) while remaining reachable by the admin Web UI.
         $profileInstagram = new Profile();
         $profileInstagram->setId(90005);
         $profileInstagram->setIdentifier('https://www.instagram.com/oldname/');
         $profileInstagram->setNetwork($networkInstagram);
         $profileInstagram->setCreatedAt(new \DateTimeImmutable());
-        $profileInstagram->setRssAppFeedId('fixture-feed-instagram');
         $manager->persist($profileInstagram);
 
         $profileDeleted = new Profile();

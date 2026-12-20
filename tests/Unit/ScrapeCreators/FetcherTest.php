@@ -4,10 +4,8 @@ namespace App\Tests\Unit\ScrapeCreators;
 
 use App\FeedFetcher\FetchInfo;
 use App\Model\Profile;
-use App\NetworkFeedFetcher\Instagram\InstagramFeedFetcher;
 use App\NetworkFeedFetcher\Instagram\InstagramScrapeCreatorsFeedFetcher;
 use App\NetworkFeedFetcher\Threads\ThreadsScrapeCreatorsFeedFetcher;
-use App\RssApp\RssAppInterface;
 use App\ScrapeCreators\PostPage;
 use App\ScrapeCreators\ScrapeCreatorsException;
 use App\ScrapeCreators\ScrapeCreatorsInterface;
@@ -16,18 +14,12 @@ use Psr\Log\NullLogger;
 
 class FetcherTest extends TestCase
 {
-    public function testExactlyOneFetcherTakesAProfile(): void
+    public function testOnlySwitchedProfilesAreTaken(): void
     {
-        $rssApp = new InstagramFeedFetcher(new NullLogger(), $this->createStub(RssAppInterface::class));
         $scrapeCreators = new InstagramScrapeCreatorsFeedFetcher(new NullLogger(), $this->createStub(ScrapeCreatorsInterface::class));
 
-        $default = $this->makeProfile();
-        $switched = $this->makeProfile()->setFetchProvider('scrapecreators');
-
-        self::assertTrue($rssApp->supports($default));
-        self::assertFalse($scrapeCreators->supports($default));
-        self::assertFalse($rssApp->supports($switched));
-        self::assertTrue($scrapeCreators->supports($switched));
+        self::assertFalse($scrapeCreators->supports($this->makeProfile()));
+        self::assertTrue($scrapeCreators->supports($this->makeProfile()->setFetchProvider('scrapecreators')));
     }
 
     public function testOtherNetworkIsNotSupported(): void

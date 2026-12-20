@@ -62,16 +62,6 @@ class SharedProfileWriteTest extends AbstractApiTestCase
         self::assertCount(1, $this->em()->getRepository(Item::class)->findBy(['uniqueIdentifier' => 'written-by-a']));
     }
 
-    public function testRssAppFeedIdCannotBeSetThroughTheApi(): void
-    {
-        $this->requestAsClientA('PATCH', '/api/profiles/90002', [
-            'headers' => ['Content-Type' => 'application/merge-patch+json'],
-            'body' => '{"rssAppFeedId": "fixture-feed-shared"}',
-        ]);
-
-        self::assertNull($this->em()->getRepository(Profile::class)->find(90002)->getRssAppFeedId());
-    }
-
     public function testCookieUploadIsLimitedToTheConfiguredClient(): void
     {
         $body = ['headers' => ['Content-Type' => 'text/plain'], 'body' => ".instagram.com\tTRUE\t/\tTRUE\t0\tname\tvalue"];

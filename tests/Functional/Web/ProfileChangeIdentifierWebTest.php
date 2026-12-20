@@ -86,22 +86,14 @@ class ProfileChangeIdentifierWebTest extends AbstractWebTestCase
         self::assertSame(self::MASTODON_IDENTIFIER, $this->renderedIdentifier($crawler, self::MASTODON_ID));
     }
 
-    public function testChangeIdentifierRelinksRssAppFeed(): void
+    public function testChangeIdentifierOfInstagramProfile(): void
     {
         $this->loginAsAdmin();
 
         $crawler = $this->submitIdentifierChange(self::INSTAGRAM_ID, 'https://www.instagram.com/newname/');
 
-        self::assertSelectorExists('.alert-success');
-        self::assertSelectorTextContains('.alert', 'neuer RSS.app-Feed');
+        self::assertSelectorTextContains('.alert-success', 'Identifier wurde aktualisiert.');
         self::assertSame('https://www.instagram.com/newname/', $this->renderedIdentifier($crawler, self::INSTAGRAM_ID));
-
-        // The stub RSS.app client creates a fresh feed ("null-feed-id"); the old
-        // fixture feed id must have been replaced.
-        $this->entityManager()->clear();
-        $profile = $this->entityManager()->getRepository(Profile::class)->find(self::INSTAGRAM_ID);
-        self::assertNotNull($profile);
-        self::assertSame('null-feed-id', $profile->getRssAppFeedId());
     }
 
     public function testChangeIdentifierWithInvalidCsrfTokenIsIgnored(): void

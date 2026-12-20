@@ -15,16 +15,12 @@ use App\FeedFetcher\FetchResult;
 use App\FeedItemPersister\FeedItemPersisterInterface;
 use App\Model\Profile as ModelProfile;
 use App\Profile\IdentifierChangeException;
-use App\Profile\IdentifierChangeResult;
 use App\Profile\IdentifierChanger;
 use App\Profile\NetworkDetector;
 use App\Repository\GroupRepository;
 use App\Repository\ItemRepository;
 use App\Repository\NetworkRepository;
 use App\Repository\ProfileRepository;
-use App\RssApp\FeedRegistrar;
-use App\RssApp\RegistrationResult;
-use App\RssApp\RssAppInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
@@ -97,7 +93,6 @@ class ProfileController extends AbstractController
     public function new(
         Request $request,
         EntityManagerInterface $em,
-        FeedRegistrar $feedRegistrar,
         ProfileRepository $profileRepository,
         NetworkDetector $networkDetector,
     ): Response {
@@ -135,10 +130,7 @@ class ProfileController extends AbstractController
                 $em->persist($profile);
                 $em->flush();
 
-                $result = $feedRegistrar->registerIfNeeded($profile);
-                $em->flush();
-
-                $this->addFlash('success', $this->buildCreationFlashMessage($result));
+                $this->addFlash('success', 'Profil wurde erstellt.');
 
                 return $this->redirectToRoute('app_profile_show', ['id' => $profile->getId()]);
             }
@@ -147,23 +139,6 @@ class ProfileController extends AbstractController
         return $this->render('profile/new.html.twig', [
             'form' => $form,
         ]);
-    }
-
-    private function buildCreationFlashMessage(RegistrationResult $result): string
-    {
-        if (!$result->registered) {
-            return 'Profil wurde erstellt.';
-        }
-
-        if ($result->linkedToExistingFeed) {
-            return sprintf(
-                'Profil wurde erstellt, mit bestehendem RSS.app-Feed verknüpft und %d Item%s importiert.',
-                $result->importedItems,
-                $result->importedItems === 1 ? '' : 's',
-            );
-        }
-
-        return 'Profil wurde erstellt und bei RSS.app registriert.';
     }
 
     #[Route('/{id}', name: 'app_profile_show', requirements: ['id' => '\d+'])]
@@ -301,24 +276,6 @@ class ProfileController extends AbstractController
         ]);
     }
 
-    #[Route('/{id}/rss-app-feed-id', name: 'app_profile_set_rss_app_feed_id', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function setRssAppFeedId(Request $request, Profile $profile, EntityManagerInterface $em): Response
-    {
-        if (!$this->isCsrfTokenValid('set-rss-app-feed-id-' . $profile->getId(), $request->request->getString('_token'))) {
-            return $this->redirectToRoute('app_profile_show', ['id' => $profile->getId()]);
-        }
-
-        $feedId = trim($request->request->getString('rss_app_feed_id'));
-        $profile->setRssAppFeedId($feedId !== '' ? $feedId : null);
-        $em->flush();
-
-        $this->addFlash('success', $feedId !== ''
-            ? sprintf('RSS.app-Feed-ID „%s" wurde gesetzt.', $feedId)
-            : 'RSS.app-Feed-ID wurde entfernt.');
-
-        return $this->redirectToRoute('app_profile_show', ['id' => $profile->getId()]);
-    }
-
     #[Route('/{id}/change-identifier', name: 'app_profile_change_identifier', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function changeIdentifier(Request $request, Profile $profile, IdentifierChanger $identifierChanger): Response
     {
@@ -327,43 +284,14 @@ class ProfileController extends AbstractController
         }
 
         try {
-            $result = $identifierChanger->change($profile, $request->request->getString('identifier'));
+            $changed = $identifierChanger->change($profile, $request->request->getString('identifier'));
 
-            $this->addFlash(
-                $result->relinkError !== null ? 'warning' : 'success',
-                $this->buildIdentifierChangeFlashMessage($result),
-            );
+            $this->addFlash('success', $changed ? 'Identifier wurde aktualisiert.' : 'Identifier unverändert.');
         } catch (IdentifierChangeException $e) {
             $this->addFlash('danger', $e->getMessage());
         }
 
         return $this->redirectToRoute('app_profile_show', ['id' => $profile->getId()]);
-    }
-
-    private function buildIdentifierChangeFlashMessage(IdentifierChangeResult $result): string
-    {
-        if (!$result->changed) {
-            return 'Identifier unverändert.';
-        }
-
-        if (!$result->rssAppApplicable) {
-            return 'Identifier wurde aktualisiert.';
-        }
-
-        if ($result->relinkError !== null) {
-            return sprintf(
-                'Identifier wurde aktualisiert, aber die RSS.app-Neuverknüpfung ist fehlgeschlagen: %s. Bitte manuell bei RSS.app registrieren.',
-                $result->relinkError,
-            );
-        }
-
-        return sprintf(
-            'Identifier wurde aktualisiert und %s RSS.app-Feed %s (%d Item%s importiert).',
-            $result->linkedToExistingFeed ? 'mit einem bestehenden' : 'ein neuer',
-            $result->linkedToExistingFeed ? 'verknüpft' : 'angelegt',
-            $result->importedItems,
-            $result->importedItems === 1 ? '' : 's',
-        );
     }
 
     #[Route('/{id}/delete', name: 'app_profile_delete', requirements: ['id' => '\d+'], methods: ['POST'])]
@@ -377,69 +305,6 @@ class ProfileController extends AbstractController
         }
 
         return $this->redirectToRoute('app_profile_index');
-    }
-
-    #[Route('/{id}/rssapp-register', name: 'app_profile_rssapp_register', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function rssappRegister(Request $request, Profile $profile, RssAppInterface $rssApp, EntityManagerInterface $em): Response
-    {
-        if ($this->isCsrfTokenValid('rssapp-' . $profile->getId(), $request->request->getString('_token'))) {
-            try {
-                $feedData = $rssApp->createFeed($profile->getIdentifier());
-
-                $profile->setRssAppFeedId($feedData['id']);
-
-                $em->flush();
-
-                $this->addFlash('success', 'Feed wurde bei RSS.app registriert.');
-            } catch (\Throwable $e) {
-                $this->addFlash('danger', sprintf('Registrierung bei RSS.app fehlgeschlagen: %s', $e->getMessage()));
-            }
-        }
-
-        return $this->redirectToRoute('app_profile_show', ['id' => $profile->getId()]);
-    }
-
-    #[Route('/{id}/rssapp-delete', name: 'app_profile_rssapp_delete', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function rssappDelete(Request $request, Profile $profile, RssAppInterface $rssApp, EntityManagerInterface $em): Response
-    {
-        $this->unlinkRssAppFeed($request, $profile, $rssApp, $em);
-
-        return $this->redirectToRoute('app_profile_show', ['id' => $profile->getId()]);
-    }
-
-    #[Route('/{id}/rssapp-delete-from-list', name: 'app_rssapp_profile_delete', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function rssappDeleteFromList(Request $request, Profile $profile, RssAppInterface $rssApp, EntityManagerInterface $em): Response
-    {
-        $this->unlinkRssAppFeed($request, $profile, $rssApp, $em);
-
-        return $this->redirectToRoute('app_rssapp_profile_index');
-    }
-
-    private function unlinkRssAppFeed(Request $request, Profile $profile, RssAppInterface $rssApp, EntityManagerInterface $em): void
-    {
-        if (!$this->isCsrfTokenValid('rssapp-' . $profile->getId(), $request->request->getString('_token'))) {
-            return;
-        }
-
-        $feedId = $profile->getRssAppFeedId();
-
-        if ($feedId === null) {
-            return;
-        }
-
-        try {
-            $rssApp->deleteFeed($feedId);
-        } catch (\Throwable $e) {
-            $this->addFlash('danger', sprintf('Löschen bei RSS.app fehlgeschlagen: %s', $e->getMessage()));
-
-            return;
-        }
-
-        $profile->setRssAppFeedId(null);
-
-        $em->flush();
-
-        $this->addFlash('success', 'Feed wurde von RSS.app entfernt.');
     }
 
     #[Route('/{id}/toggle-{field}', name: 'app_profile_toggle', requirements: ['id' => '\d+', 'field' => 'autoFetch|fetchSource|savePhotos|saveVideos|transcribeVideos'], methods: ['POST'])]
@@ -546,9 +411,8 @@ class ProfileController extends AbstractController
 
             $feedItemPersister->persistFeedItemList($feedItemList, $fetchResult)->flush();
 
-            // The fetcher may flag the profile as failed without throwing (e.g. a
-            // deactivated RSS.app feed still returns its old items) — surface that
-            // instead of reporting a success.
+            // The fetcher may flag the profile as failed without throwing — surface
+            // that instead of reporting a success.
             if ($modelProfile->getLastFetchFailureDateTime() !== null) {
                 throw new \RuntimeException((string) $modelProfile->getLastFetchFailureError());
             }

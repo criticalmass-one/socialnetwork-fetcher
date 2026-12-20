@@ -72,7 +72,6 @@ class DoctrineProfileFetcher implements ProfileFetcherInterface
             $model->setAdditionalData(json_encode($additionalData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         }
 
-        $model->setRssAppFeedId($entity->getRssAppFeedId());
         $model->setFetchProvider($entity->getFetchProvider());
         $model->setFetchMode($entity->getFetchMode());
         $model->setFetchIntervalHours($entity->getFetchIntervalHours());
