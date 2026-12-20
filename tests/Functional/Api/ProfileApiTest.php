@@ -105,6 +105,32 @@ class ProfileApiTest extends AbstractApiTestCase
         $this->assertSame('onlya.bsky.social', $data['identifier']);
     }
 
+    public function testNewInstagramProfileIsFetchedThroughBrightData(): void
+    {
+        $response = $this->requestAsClientA('POST', '/api/profiles', [
+            'json' => [
+                'network' => $this->getNetworkIri('instagram_profile'),
+                'identifier' => 'https://www.instagram.com/brandneu_cm/',
+            ],
+        ]);
+
+        $this->assertResponseStatusCodeSame(201);
+        $this->assertSame('brightdata', $response->toArray()['fetchProvider']);
+    }
+
+    public function testNewFacebookEventLinkGetsNoProvider(): void
+    {
+        $response = $this->requestAsClientA('POST', '/api/profiles', [
+            'json' => [
+                'network' => $this->getNetworkIri('facebook_page'),
+                'identifier' => 'https://www.facebook.com/events/123456789/',
+            ],
+        ]);
+
+        $this->assertResponseStatusCodeSame(201);
+        $this->assertNull($response->toArray()['fetchProvider']);
+    }
+
     public function testPostReactivatesSoftDeletedProfile(): void
     {
         $mastodonIri = $this->getMastodonNetworkIri();

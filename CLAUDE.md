@@ -158,7 +158,7 @@ RSS.app keeps deactivating Instagram feeds, so Instagram and Threads can be read
 
 ### Bright Data (Instagram, Facebook pages, Threads, TikTok, per profile)
 
-`src/BrightData/`, switched by `Profile.fetchProvider = brightdata`. Unlike the other providers it has **no NetworkFeedFetcher**: a collection takes minutes, so `app:brightdata:sync` (own cron) requests it in one run and imports it in a later one.
+`src/BrightData/`, switched by `Profile.fetchProvider = brightdata`. **New profiles default to it:** `DefaultFetchProvider` (via the `prePersist` listener `ProfileDefaultFetchProviderListener`, and on API reactivation) sets `brightdata` for Instagram, Threads, Facebook pages and TikTok when no provider was given — except links to single Facebook events or groups (`facebook.com/events/…`, `/groups/…`). Unlike the other providers it has **no NetworkFeedFetcher**: a collection takes minutes, so `app:brightdata:sync` (own cron) requests it in one run and imports it in a later one.
 
 - **`SnapshotRunner`** — `collect()` closes finished collections, `findDue()` picks profiles (`BRIGHTDATA_MIN_INTERVAL_HOURS`, or `FetchScheduler` when `fetchMode` is set), `request()` orders one collection per network. `FeedFetcher` filters these profiles out entirely; passing them through would write back stale fetch dates.
 - **`BrightDataSnapshot`** (table `bright_data_snapshot`) — stored *before* the request, so a crash or timeout never orders (and bills) twice. Open snapshots block their profiles; given up after 24 hours.
