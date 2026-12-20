@@ -144,6 +144,29 @@ class SnapshotRunnerTest extends AbstractWebTestCase
         self::assertNull($profile->getLastFetchFailureError());
     }
 
+    public function testThreadsAndTikTokUpdateTheirRssAppItems(): void
+    {
+        $threads = $this->profile(97001, 'threads_profile', 'https://www.threads.com/@criticalmassmelb');
+        $tiktok = $this->profile(97002, 'tiktok', 'https://www.tiktok.com/@anna_bauseneick_mdl');
+
+        foreach ([[$threads, 'https://threads.net/@criticalmassmelb/post/DgykLDSDZep', '2026-12-11 01:38:06'], [$tiktok, 'https://www.tiktok.com/@anna_bauseneick_mdl/video/7720703425071041825', '2026-12-18 17:52:39']] as [$profile, $url, $date]) {
+            $this->entityManager()->persist((new Item())->setProfile($profile)->setUniqueIdentifier($url)->setPermalink($url)
+                ->setText('alt')->setDateTime(new \DateTimeImmutable($date)));
+        }
+        $this->entityManager()->flush();
+
+        $snapshots = $this->runner()->request($this->due(), $this->now);
+        self::assertCount(2, $snapshots, 'one collection per network');
+        $this->api->records = [PostConverterTest::threads(), PostConverterTest::tiktok()];
+        $closed = $this->runner()->collect($this->now);
+
+        self::assertSame([0, 0], array_column($closed, 'newItems'));
+        self::assertSame('Her name was Yukako.', $this->items($threads)[0]->getText());
+        self::assertSame('Lichterglanz vor dem Rathaus', $this->items($tiktok)[0]->getText());
+        self::assertNull($threads->getLastFetchFailureError());
+        self::assertNull($tiktok->getLastFetchFailureError());
+    }
+
     public function testFacebookPostFromRssAppIsUpdatedInsteadOfDuplicated(): void
     {
         $profile = $this->profile(97001, 'facebook_page', 'https://www.facebook.com/criticalneuss');
@@ -201,14 +224,14 @@ class SnapshotRunnerTest extends AbstractWebTestCase
     public function testRejectedRequestWaitsForTheNextInterval(): void
     {
         $profile = $this->profile(97001, 'facebook_page', 'https://www.facebook.com/bd_konto');
-        $threads = $this->profile(97002, 'threads_profile', 'https://www.threads.com/@bd');
+        $twitter = $this->profile(97002, 'twitter', 'https://x.com/bd');
         $this->api->error = new BrightDataException('HTTP 400: Customer is not active');
 
         $snapshots = $this->runner()->request($this->due(), $this->now);
 
         self::assertSame(BrightDataSnapshot::STATUS_FAILED, $snapshots[0]->getStatus());
         self::assertStringContainsString('not active', $profile->getLastFetchFailureError());
-        self::assertStringContainsString('nicht unterstützt', $threads->getLastFetchFailureError());
+        self::assertStringContainsString('nicht unterstützt', $twitter->getLastFetchFailureError());
         self::assertSame([], $this->due());
     }
 
@@ -249,7 +272,12 @@ class SnapshotRunnerTest extends AbstractWebTestCase
     {
         $em = $this->entityManager();
         $networkEntity = $em->getRepository(Network::class)->findOneBy(['identifier' => $network]);
-        self::assertNotNull($networkEntity, $network);
+
+        if ($networkEntity === null) {
+            // The fixtures predate TikTok.
+            $networkEntity = (new Network())->setIdentifier($network)->setName($network)->setIcon('')->setBackgroundColor('')->setTextColor('')->setProfileUrlPattern('#.#');
+            $em->persist($networkEntity);
+        }
 
         $profile = (new Profile())->setId($id)->setIdentifier($identifier)->setNetwork($networkEntity)
             ->setAutoFetch(true)->setFetchProvider(Profile::FETCH_PROVIDER_BRIGHTDATA);

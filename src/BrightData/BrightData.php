@@ -26,6 +26,17 @@ class BrightData implements BrightDataInterface
             'limit_per_input' => self::MAX_POSTS_PER_PROFILE,
         ],
         self::NETWORK_FACEBOOK => ['dataset_id' => 'gd_lkaxegm826bjpoo9m5'],
+        // The Threads dataset takes only profile_url and dates: no post limit, no exclusion list.
+        self::NETWORK_THREADS => [
+            'dataset_id' => 'gd_md75myxy14rihbjksa',
+            'type' => 'discover_new',
+            'discover_by' => 'profile',
+        ],
+        self::NETWORK_TIKTOK => [
+            'dataset_id' => 'gd_lu702nij2f790tmv9h',
+            'type' => 'discover_new',
+            'discover_by' => 'profile_url',
+        ],
     ];
 
     public function __construct(
@@ -40,12 +51,7 @@ class BrightData implements BrightDataInterface
 
         [$status, $data] = $this->request('POST', '/trigger', [
             'query' => $query + ['include_errors' => 'true'],
-            'json' => array_map(static fn (array $input): array => [
-                'url' => $input['url'],
-                'num_of_posts' => self::MAX_POSTS_PER_PROFILE,
-                'start_date' => $input['since']->format('m-d-Y'),
-                'end_date' => $input['until']->format('m-d-Y'),
-            ] + (($input['exclude'] ?? []) !== [] ? ['posts_to_not_include' => array_map(strval(...), array_values($input['exclude']))] : []), $inputs),
+            'json' => array_map(static fn (array $input): array => self::input($network, $input), $inputs),
         ]);
 
         $snapshotId = $data['snapshot_id'] ?? null;
@@ -55,6 +61,24 @@ class BrightData implements BrightDataInterface
         }
 
         return $snapshotId;
+    }
+
+    /** @param array{url: string, since: \DateTimeInterface, until: \DateTimeInterface, exclude?: list<string>} $input */
+    private static function input(string $network, array $input): array
+    {
+        $dates = [
+            'start_date' => $input['since']->format('m-d-Y'),
+            'end_date' => $input['until']->format('m-d-Y'),
+        ];
+
+        if ($network === self::NETWORK_THREADS) {
+            return ['profile_url' => $input['url']] + $dates;
+        }
+
+        $exclude = array_map(strval(...), array_values($input['exclude'] ?? []));
+
+        return ['url' => $input['url'], 'num_of_posts' => self::MAX_POSTS_PER_PROFILE] + $dates
+            + ($exclude !== [] ? ['posts_to_not_include' => $exclude] : []);
     }
 
     public function isReady(string $snapshotId): bool

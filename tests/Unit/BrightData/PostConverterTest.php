@@ -40,6 +40,78 @@ class PostConverterTest extends TestCase
         ];
     }
 
+    /** Shape of a real row (20.12.2026). */
+    public static function threads(array $override = []): array
+    {
+        return $override + [
+            'post_id' => 'DgykLDSDZep',
+            'url' => 'https://www.threads.com/@criticalmassmelb/post/DgykLDSDZep',
+            'post_time' => '2026-12-11T01:38:06.000Z',
+            'profile_name' => 'criticalmassmelb',
+            'profile_url' => 'https://www.threads.com/@criticalmassmelb',
+            'post_content' => 'Her name was Yukako.',
+            'images' => ['https://scontent.cdninstagram.com/poster.jpg', 'https://scontent.cdninstagram.com/2.jpg'],
+            'videos' => ['https://scontent.cdninstagram.com/clip.mp4'],
+            'number_of_likes' => 12,
+            'discovery_input' => ['profile_url' => 'https://www.threads.com/@criticalmassmelb', 'start_date' => '2026-11-20T00:00:00.000Z'],
+            'input' => ['url' => 'https://www.threads.com/@criticalmassmelb/post/DgykLDSDZep'],
+        ];
+    }
+
+    /** Shape of a real row (20.12.2026). */
+    public static function tiktok(array $override = []): array
+    {
+        return $override + [
+            'post_id' => '7720703425071041825',
+            'url' => 'https://www.tiktok.com/@anna_bauseneick_mdl/video/7720703425071041825',
+            'create_time' => '2026-12-18T17:52:39.000Z',
+            'description' => 'Lichterglanz vor dem Rathaus',
+            'post_type' => 'video',
+            'preview_image' => 'https://p19.tiktokcdn-eu.com/preview.image',
+            'carousel_images' => null,
+            'video_url' => 'https://v16-webapp-prime.tiktok.com/video/expiring',
+            'profile_username' => 'Anna Bauseneick MdL Lüneburg',
+            'profile_url' => 'https://www.tiktok.com/@anna_bauseneick_mdl',
+            'digg_count' => 40,
+            'discovery_input' => ['url' => 'https://www.tiktok.com/@anna_bauseneick_mdl'],
+            'input' => ['url' => 'https://www.tiktok.com/@anna_bauseneick_mdl/video/7720703425071041825'],
+        ];
+    }
+
+    public function testThreadsGetsTheRssAppPermalinkAndItsMedia(): void
+    {
+        $item = PostConverter::convert('threads_profile', 7, self::threads());
+
+        self::assertSame('https://threads.net/@criticalmassmelb/post/DgykLDSDZep', $item->getUniqueIdentifier());
+        self::assertSame('https://threads.net/@criticalmassmelb/post/DgykLDSDZep', $item->getPermalink());
+        self::assertSame('2026-12-11 01:38:06', $item->getDateTime()->format('Y-m-d H:i:s'));
+        self::assertSame('Her name was Yukako.', $item->getText());
+
+        $raw = json_decode($item->getRaw(), true);
+        self::assertSame([
+            ['type' => 'video', 'url' => 'https://scontent.cdninstagram.com/clip.mp4', 'thumbnail' => 'https://scontent.cdninstagram.com/poster.jpg'],
+            ['type' => 'image', 'url' => 'https://scontent.cdninstagram.com/2.jpg'],
+        ], $raw['media']);
+        self::assertSame(12, $raw['like_count']);
+        self::assertNull(PostConverter::knownPostId('threads_profile', $item->getUniqueIdentifier(), $item->getRaw()), 'Threads takes no exclusion list');
+    }
+
+    public function testTikTokVideoIsFetchedThroughThePost(): void
+    {
+        $item = PostConverter::convert('tiktok', 7, self::tiktok());
+
+        self::assertSame('https://www.tiktok.com/@anna_bauseneick_mdl/video/7720703425071041825', $item->getUniqueIdentifier());
+        self::assertSame('2026-12-18 17:52:39', $item->getDateTime()->format('Y-m-d H:i:s'));
+        self::assertSame(
+            [['type' => 'video', 'url' => 'https://www.tiktok.com/@anna_bauseneick_mdl/video/7720703425071041825', 'thumbnail' => 'https://p19.tiktokcdn-eu.com/preview.image']],
+            json_decode($item->getRaw(), true)['media'],
+        );
+        self::assertSame('7720703425071041825', PostConverter::knownPostId('tiktok', $item->getUniqueIdentifier(), null));
+
+        $built = PostConverter::convert('tiktok', 7, self::tiktok(['url' => null]));
+        self::assertSame('https://www.tiktok.com/@anna_bauseneick_mdl/video/7720703425071041825', $built->getPermalink(), 'built from profile and id');
+    }
+
     public function testInstagramReelGetsTheKnownPermalinkForm(): void
     {
         $item = PostConverter::convert('instagram_profile', 7, self::instagram());

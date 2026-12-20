@@ -56,7 +56,7 @@ class ProfileType extends AbstractType
                     'ScrapeCreators' => Profile::FETCH_PROVIDER_SCRAPECREATORS,
                     'Bright Data' => Profile::FETCH_PROVIDER_BRIGHTDATA,
                 ],
-                'help' => 'ScrapeCreators gibt es für Instagram und Threads, Bright Data für Instagram und Facebook-Seiten.',
+                'help' => 'ScrapeCreators gibt es für Instagram und Threads, Bright Data für Instagram, Facebook-Seiten, Threads und TikTok.',
             ])
             ->add('fetchMode', ChoiceType::class, [
                 'label' => 'Abrufrhythmus',
