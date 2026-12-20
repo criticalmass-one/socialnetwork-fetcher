@@ -9,6 +9,7 @@ use App\FeedFetcher\FetchResult;
 use App\FeedItemPersister\FeedItemPersisterInterface;
 use App\Model\Profile as ModelProfile;
 use App\Profile\IdentifierChangeResult;
+use App\Repository\ProfileRepository;
 use Psr\Log\LoggerInterface;
 
 class FeedRegistrar
@@ -21,6 +22,7 @@ class FeedRegistrar
         private readonly LoggerInterface $logger,
         private readonly FeedFetcherInterface $feedFetcher,
         private readonly FeedItemPersisterInterface $feedItemPersister,
+        private readonly ProfileRepository $profileRepository,
     ) {
     }
 
@@ -102,8 +104,10 @@ class FeedRegistrar
 
         if ($oldFeedId !== null) {
             try {
-                $this->rssApp->deleteFeed($oldFeedId);
-                $oldFeedRemoved = true;
+                if (!$this->profileRepository->isRssAppFeedUsedElsewhere($profile)) {
+                    $this->rssApp->deleteFeed($oldFeedId);
+                    $oldFeedRemoved = true;
+                }
             } catch (\Throwable $e) {
                 $this->logger->warning('Failed to delete old RSS.app feed {feedId} while re-linking profile {id}: {message}', [
                     'feedId' => $oldFeedId,

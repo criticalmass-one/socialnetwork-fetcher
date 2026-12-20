@@ -246,6 +246,9 @@ Custom `App\Serializer\Serializer` (not Symfony's framework serializer). Uses `N
 
 - `Client` entity authenticates via Bearer token (`Authorization: Bearer <token>`)
 - Profiles are shared between clients via `client_profile` join table (ManyToMany)
+- Writing is stricter than reading: a client may change a profile or its items (PUT/PATCH, change-identifier, POST/PUT items) only while it is the profile's only client (`ExclusiveProfileVoter`), otherwise 403. `rssAppFeedId` is read-only in the API
+- `PUT /api/yt-dlp-cookies` is open only to the client named in `YT_DLP_COOKIES_CLIENT` (empty = nobody)
+- yt-dlp URLs pass `YtDlpUrlPolicy`: hosts outside its platform list run without the generic extractor. A new video platform has to be added there
 - API endpoints (`/api/*`) are client-scoped via custom State Providers/Processors
 - POST a profile: creates or links existing profile (idempotent), reactivates soft-deleted profiles
 - DELETE a profile: unlinks from client; soft-deletes (`deleted=true`) when no clients remain

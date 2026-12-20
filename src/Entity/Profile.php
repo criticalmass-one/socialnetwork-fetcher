@@ -57,9 +57,13 @@ use Symfony\Component\TypeInfo\TypeIdentifier;
             description: 'Unlinks a profile from the authenticated client. If no other client references the profile, it is soft-deleted (deleted=true, deletedAt set) and its RSS.app feed is removed. Profiles and items are never physically deleted.',
         ),
         new Put(
+            security: "is_granted('PROFILE_EXCLUSIVE_EDIT', object)",
+            securityMessage: 'Other clients use this profile as well, so it cannot be changed through the API.',
             description: 'Updates an existing profile.',
         ),
         new Patch(
+            security: "is_granted('PROFILE_EXCLUSIVE_EDIT', object)",
+            securityMessage: 'Other clients use this profile as well, so it cannot be changed through the API.',
             description: 'Partially updates a profile linked to the authenticated client — e.g. to toggle media storage with `{"savePhotos": true}` (Content-Type: application/merge-patch+json). Returns 404 if the profile is not linked to the client.',
         ),
         new Post(
@@ -91,6 +95,9 @@ use Symfony\Component\TypeInfo\TypeIdentifier;
             deserialize: false,
             validate: false,
             processor: ProfileChangeIdentifierProcessor::class,
+            // Not read, not linked: the processor answers 404 for those.
+            security: "object === null or is_granted('PROFILE_EXCLUSIVE_EDIT', object)",
+            securityMessage: 'Other clients use this profile as well, so it cannot be changed through the API.',
             normalizationContext: ['groups' => ['profile:read', 'profile:detail']],
             description: <<<'TEXT'
             Changes this profile's network identifier — e.g. after a user renames their account — and, for RSS.app-based networks, re-links the RSS.app feed. Because RSS.app cannot re-point an existing feed, the old feed is deleted and a new one is created (or an existing feed for the new URL is adopted), then its current items are imported. The profile row and all previously imported items are preserved, so no history is lost. Send the new value as `{"identifier": "https://…"}`. Returns 422 if the identifier is empty, invalid for the network, or already used by another profile in the same network; 404 if the profile is not linked to the authenticated client.
@@ -194,8 +201,8 @@ class Profile
     private ?string $additionalData = null;
 
     #[ORM\Column(type: 'string', length: 64, nullable: true)]
-    #[Groups(['profile:detail', 'profile:write'])]
-    #[ApiProperty(description: 'RSS.app feed ID linked to this profile (only set for RSS.app-based networks). Only included on the single-profile endpoint, not in collections.')]
+    #[Groups(['profile:detail'])]
+    #[ApiProperty(description: 'RSS.app feed ID linked to this profile (only set for RSS.app-based networks). Only included on the single-profile endpoint, not in collections.', readable: true, writable: false)]
     private ?string $rssAppFeedId = null;
 
     #[ORM\Column(type: 'string', length: 32, nullable: true)]

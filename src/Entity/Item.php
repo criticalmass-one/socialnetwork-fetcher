@@ -96,6 +96,8 @@ use Symfony\Component\TypeInfo\TypeIdentifier;
             normalizationContext: ['groups' => ['item:read', 'item:detail']],
         ),
         new Post(
+            securityPostDenormalize: "is_granted('PROFILE_EXCLUSIVE_EDIT', object)",
+            securityPostDenormalizeMessage: 'Other clients use this profile as well, so it cannot be changed through the API.',
             description: 'Creates a new feed item.',
         ),
         new Post(
@@ -123,6 +125,10 @@ use Symfony\Component\TypeInfo\TypeIdentifier;
             TEXT,
         ),
         new Put(
+            security: "is_granted('PROFILE_EXCLUSIVE_EDIT', object)",
+            securityMessage: 'Other clients use this profile as well, so it cannot be changed through the API.',
+            securityPostDenormalize: "is_granted('PROFILE_EXCLUSIVE_EDIT', object)",
+            securityPostDenormalizeMessage: 'Other clients use this profile as well, so it cannot be changed through the API.',
             description: 'Updates an existing feed item.',
         ),
     ],

@@ -9,9 +9,11 @@ use App\FeedItemPersister\FeedItemPersisterInterface;
 use App\Model\Item as ItemModel;
 use App\Model\Profile as ModelProfile;
 use App\NetworkFeedFetcher\NetworkFeedFetcherInterface;
+use App\Repository\ProfileRepository;
 use App\RssApp\FeedRegistrar;
 use App\RssApp\RssAppInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -22,6 +24,7 @@ class FeedRegistrarTest extends TestCase
     private RssAppInterface $rssApp;
     private FeedFetcherInterface $feedFetcher;
     private FeedItemPersisterInterface $feedItemPersister;
+    private ProfileRepository&Stub $profileRepository;
     private FeedRegistrar $registrar;
 
     protected function setUp(): void
@@ -30,11 +33,14 @@ class FeedRegistrarTest extends TestCase
         $this->feedFetcher = $this->createStub(FeedFetcherInterface::class);
         $this->feedItemPersister = $this->createMock(FeedItemPersisterInterface::class);
 
+        $this->profileRepository = $this->createStub(ProfileRepository::class);
+
         $this->registrar = new FeedRegistrar(
             $this->rssApp,
             new NullLogger(),
             $this->feedFetcher,
             $this->feedItemPersister,
+            $this->profileRepository,
         );
     }
 

@@ -6,6 +6,7 @@ use App\Entity\Client;
 use App\Entity\Group;
 use App\Entity\Profile;
 use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
@@ -65,12 +66,23 @@ class GroupType extends AbstractType
                     'data-title' => (string) $p->getTitle(),
                     'data-identifier' => (string) $p->getIdentifier(),
                 ],
-                'query_builder' => fn(EntityRepository $repository) => $repository->createQueryBuilder('p')
-                    ->leftJoin('p.network', 'n')
-                    ->addSelect('n')
-                    ->andWhere('p.deleted = false')
-                    ->orderBy('n.name', 'ASC')
-                    ->addOrderBy('p.identifier', 'ASC'),
+                'query_builder' => static function (EntityRepository $repository) use ($options): QueryBuilder {
+                    $builder = $repository->createQueryBuilder('p')
+                        ->leftJoin('p.network', 'n')
+                        ->addSelect('n')
+                        ->andWhere('p.deleted = false')
+                        ->orderBy('n.name', 'ASC')
+                        ->addOrderBy('p.identifier', 'ASC');
+
+                    // A client only gets to see its own profiles.
+                    if ($options['lock_client_to'] !== null) {
+                        $builder
+                            ->andWhere(':client MEMBER OF p.clients')
+                            ->setParameter('client', $options['lock_client_to']);
+                    }
+
+                    return $builder;
+                },
                 'help' => 'Profile, die zur Gruppe gehören. Profile, die nicht zum gewählten Client verknüpft sind, werden beim Speichern abgewiesen.',
             ]);
 

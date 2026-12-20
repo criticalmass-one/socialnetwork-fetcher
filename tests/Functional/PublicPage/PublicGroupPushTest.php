@@ -12,7 +12,7 @@ use Doctrine\ORM\EntityManagerInterface;
 class PublicGroupPushTest extends AbstractApiTestCase
 {
     private const SUBSCRIPTION = [
-        'endpoint' => 'https://push.example.com/endpoint/abc123',
+        'endpoint' => 'https://fcm.googleapis.com/fcm/send/abc123',
         'keys' => ['p256dh' => 'BPublicKeyValue', 'auth' => 'authSecret'],
     ];
 
@@ -43,6 +43,9 @@ class PublicGroupPushTest extends AbstractApiTestCase
         $group = $this->makePublicGroup('pushslug02');
 
         $client->request('POST', '/p/pushslug02/push/subscribe', ['json' => ['endpoint' => '']]);
+        self::assertResponseStatusCodeSame(400);
+
+        $client->request('POST', '/p/pushslug02/push/subscribe', ['json' => ['endpoint' => 'https://127.0.0.1/hook'] + self::SUBSCRIPTION]);
         self::assertResponseStatusCodeSame(400);
         self::assertSame(0, $this->subscriptionCount($group));
     }

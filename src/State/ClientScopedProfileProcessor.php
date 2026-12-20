@@ -130,6 +130,12 @@ class ClientScopedProfileProcessor implements ProcessorInterface
             return;
         }
 
+        if ($this->profileRepository->isRssAppFeedUsedElsewhere($profile)) {
+            $profile->setRssAppFeedId(null);
+
+            return;
+        }
+
         try {
             $this->rssApp->deleteFeed($feedId);
             $profile->setRssAppFeedId(null);

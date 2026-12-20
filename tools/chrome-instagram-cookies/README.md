@@ -12,6 +12,7 @@ Instagram-Medien herunterladen.
 2. Oben rechts **Entwicklermodus** aktivieren
 3. **„Entpackte Erweiterung laden"** → diesen Ordner (`tools/chrome-instagram-cookies/`) wählen
 4. Auf das Extension-Icon → **Einstellungen…** → Endpoint (Default passt) + **API-Token** (der feeds-Bearer-Token, gleich wie im WP-Instagram-Block) eintragen, speichern.
+5. Der Name dieses Clients muss auf dem Server in `YT_DLP_COOKIES_CLIENT` stehen, sonst antwortet der Endpoint mit 403.
 
 ## Benutzung
 1. In **diesem** Chrome bei `instagram.com` mit dem gewünschten Account **einloggen**.

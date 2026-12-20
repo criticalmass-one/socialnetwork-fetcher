@@ -249,7 +249,7 @@ class ProfileApiTest extends AbstractApiTestCase
 
     public function testPatchTogglesMediaFlags(): void
     {
-        $response = $this->requestWithToken('PATCH', '/api/profiles/90001', self::TOKEN_A, [
+        $response = $this->requestWithToken('PATCH', '/api/profiles/90002', self::TOKEN_A, [
             'headers' => ['Content-Type' => 'application/merge-patch+json'],
             'body' => json_encode(['savePhotos' => true, 'saveVideos' => true]),
         ]);
@@ -314,19 +314,19 @@ class ProfileApiTest extends AbstractApiTestCase
 
     public function testChangeIdentifierUpdatesProfile(): void
     {
-        $this->requestAsClientA('POST', '/api/profiles/90001/change-identifier', [
+        $this->requestAsClientB('POST', '/api/profiles/90003/change-identifier', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => json_encode(['identifier' => 'https://mastodon.social/@renamed']),
         ]);
         $this->assertResponseIsSuccessful();
 
-        $data = $this->requestAsClientA('GET', '/api/profiles/90001')->toArray();
+        $data = $this->requestAsClientB('GET', '/api/profiles/90003')->toArray();
         $this->assertSame('https://mastodon.social/@renamed', $data['identifier']);
     }
 
     public function testChangeIdentifierRejectsInvalidValue(): void
     {
-        $this->requestAsClientA('POST', '/api/profiles/90001/change-identifier', [
+        $this->requestAsClientB('POST', '/api/profiles/90003/change-identifier', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => json_encode(['identifier' => 'not-a-valid-mastodon-handle']),
         ]);
@@ -336,7 +336,7 @@ class ProfileApiTest extends AbstractApiTestCase
 
     public function testChangeIdentifierRejectsEmptyValue(): void
     {
-        $this->requestAsClientA('POST', '/api/profiles/90001/change-identifier', [
+        $this->requestAsClientB('POST', '/api/profiles/90003/change-identifier', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => json_encode(['identifier' => '']),
         ]);
