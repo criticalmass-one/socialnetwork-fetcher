@@ -29,7 +29,9 @@ export default class extends Controller {
 
             const data = await response.json();
 
-            if (response.ok && data.success) {
+            if (response.ok && data.queued) {
+                body.innerHTML = this._renderQueued(data.message);
+            } else if (response.ok && data.success) {
                 body.innerHTML = this._renderSuccess(data);
                 this._updateFetchStatus(data);
             } else {
@@ -77,6 +79,16 @@ export default class extends Controller {
                         <td><span class="badge text-bg-secondary">${data.duplicates}</span></td>
                     </tr>
                 </table>
+            </div>
+        `;
+    }
+
+    _renderQueued(message) {
+        return `
+            <div class="py-2">
+                <div class="alert alert-info mb-0">
+                    <i class="fas fa-clock me-1"></i>${this._escapeHtml(message)}
+                </div>
             </div>
         `;
     }

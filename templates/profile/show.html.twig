@@ -64,7 +64,7 @@
                         </tr>
                         <tr>
                             <th>Abrufdienst</th>
-                            <td>{{ profile.fetchProvider == 'scrapecreators' ? 'ScrapeCreators' : 'Standard des Netzwerks' }}</td>
+                            <td>{{ {scrapecreators: 'ScrapeCreators', brightdata: 'Bright Data'}[profile.fetchProvider]|default('Standard des Netzwerks') }}</td>
                         </tr>
                         <tr>
                             <th>Abrufrhythmus</th>

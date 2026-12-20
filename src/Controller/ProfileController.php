@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\BrightData\SnapshotRunner;
 use App\Entity\Client;
 use App\Entity\Group;
 use App\Entity\Network;
@@ -464,8 +465,30 @@ class ProfileController extends AbstractController
         return new JsonResponse([$field => $newValue]);
     }
 
+    /** Bright Data delivers minutes later, so the button only places the request. */
+    private function requestFromBrightData(Profile $profile, SnapshotRunner $runner, bool $isAjax): Response
+    {
+        $now = new \DateTimeImmutable();
+        $snapshot = $runner->request([$profile], $now)[0] ?? null;
+        // Same instance = failed in this very request, not some time before.
+        $error = $profile->getLastFetchFailureDateTime() === $now ? $profile->getLastFetchFailureError() : null;
+        $message = $snapshot === null
+            ? 'Für dieses Profil läuft bereits ein Abruf bei Bright Data.'
+            : 'Abruf bei Bright Data angefordert. Die Beiträge erscheinen in einigen Minuten.';
+
+        if ($isAjax) {
+            return $error !== null
+                ? new JsonResponse(['error' => $error], Response::HTTP_BAD_GATEWAY)
+                : new JsonResponse(['success' => true, 'queued' => true, 'message' => $message], Response::HTTP_ACCEPTED);
+        }
+
+        $this->addFlash($error !== null ? 'danger' : 'success', $error ?? $message);
+
+        return $this->redirectToRoute('app_profile_show', ['id' => $profile->getId()]);
+    }
+
     #[Route('/{id}/fetch', name: 'app_profile_fetch', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function fetch(Request $request, Profile $profile, FeedFetcher $feedFetcher, FeedItemPersisterInterface $feedItemPersister, EntityManagerInterface $em): Response
+    public function fetch(Request $request, Profile $profile, FeedFetcher $feedFetcher, FeedItemPersisterInterface $feedItemPersister, SnapshotRunner $brightDataRunner, EntityManagerInterface $em): Response
     {
         $isAjax = $request->headers->get('X-Requested-With') === 'XMLHttpRequest';
 
@@ -475,6 +498,10 @@ class ProfileController extends AbstractController
             }
 
             return $this->redirectToRoute('app_profile_show', ['id' => $profile->getId()]);
+        }
+
+        if ($profile->getFetchProvider() === Profile::FETCH_PROVIDER_BRIGHTDATA) {
+            return $this->requestFromBrightData($profile, $brightDataRunner, $isAjax);
         }
 
         $modelProfile = new ModelProfile();

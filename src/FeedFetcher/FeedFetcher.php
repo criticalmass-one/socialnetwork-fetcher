@@ -2,6 +2,7 @@
 
 namespace App\FeedFetcher;
 
+use App\Entity\Profile as EntityProfile;
 use App\FeedItemPersister\FeedItemPersisterInterface;
 use App\MediaDownloader\MediaDownloadService;
 use App\NetworkFeedFetcher\NetworkFeedFetcherInterface;
@@ -49,7 +50,12 @@ class FeedFetcher extends AbstractFeedFetcher
 
     public function fetch(FetchInfo $fetchInfo, callable $callback): FeedFetcherInterface
     {
-        $profileList = $this->getProfiles($fetchInfo);
+        // Bright Data profiles are fetched by app:brightdata:sync. Even passing them
+        // through here would write back fetch dates read at the start of the run.
+        $profileList = array_values(array_filter(
+            $this->getProfiles($fetchInfo),
+            static fn (Profile $profile): bool => $profile->getFetchProvider() !== EntityProfile::FETCH_PROVIDER_BRIGHTDATA,
+        ));
 
         // Profiles with their own rhythm (smart or fixed interval) only take part
         // in a run once they are due.
