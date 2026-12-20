@@ -20,8 +20,9 @@ class Client implements UserInterface
     #[ORM\Column(type: 'string', length: 255, unique: true)]
     private ?string $name = null;
 
-    #[ORM\Column(type: 'string', length: 64, unique: true)]
-    private ?string $token = null;
+    /** Only the SHA-256 of the token is stored; the token itself is shown once, when it is generated. */
+    #[ORM\Column(type: 'string', length: 64, unique: true, nullable: true)]
+    private ?string $tokenHash = null;
 
     #[ORM\Column(type: 'boolean', options: ['default' => true])]
     private bool $enabled = true;
@@ -57,14 +58,20 @@ class Client implements UserInterface
         return $this;
     }
 
-    public function getToken(): ?string
+    public function getTokenHash(): ?string
     {
-        return $this->token;
+        return $this->tokenHash;
+    }
+
+    /** Tokens are 256 random bits, so a plain fast hash is enough. */
+    public static function hashToken(string $token): string
+    {
+        return hash('sha256', $token);
     }
 
     public function setToken(string $token): self
     {
-        $this->token = $token;
+        $this->tokenHash = self::hashToken($token);
 
         return $this;
     }
@@ -117,7 +124,8 @@ class Client implements UserInterface
 
     public function getUserIdentifier(): string
     {
-        return $this->token ?? '';
+        // Never anything that could be used to log in: it ends up in sessions and logs.
+        return 'client:' . $this->id;
     }
 
     public function getRoles(): array

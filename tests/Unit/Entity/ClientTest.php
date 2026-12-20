@@ -16,19 +16,22 @@ class ClientTest extends TestCase
         $this->assertCount(0, $client->getProfiles());
     }
 
-    public function testGetUserIdentifierReturnsToken(): void
+    public function testOnlyTheHashOfTheTokenIsKept(): void
     {
         $client = new Client();
         $client->setToken('my-test-token');
 
-        $this->assertSame('my-test-token', $client->getUserIdentifier());
+        $this->assertSame(hash('sha256', 'my-test-token'), $client->getTokenHash());
+        $this->assertStringNotContainsString('my-test-token', serialize($client));
     }
 
-    public function testGetUserIdentifierReturnsEmptyStringWhenNoToken(): void
+    public function testUserIdentifierIsNotASecret(): void
     {
         $client = new Client();
+        $client->setToken('my-test-token');
 
-        $this->assertSame('', $client->getUserIdentifier());
+        $this->assertStringStartsWith('client:', $client->getUserIdentifier());
+        $this->assertStringNotContainsString($client->getTokenHash(), $client->getUserIdentifier());
     }
 
     public function testGetRolesReturnsRoleApiClient(): void

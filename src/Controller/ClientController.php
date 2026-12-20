@@ -39,12 +39,13 @@ class ClientController extends AbstractController
 
             $client = new Client();
             $client->setName($name);
-            $client->setToken(Client::generateToken());
+            $token = Client::generateToken();
+            $client->setToken($token);
 
             $em->persist($client);
             $em->flush();
 
-            $this->addFlash('success', sprintf('Client "%s" erstellt. Token: %s', $name, $client->getToken()));
+            $this->addFlash('success', sprintf('Client "%s" erstellt. Token: %s', $name, $token));
 
             return $this->redirectToRoute('app_client_show', ['id' => $client->getId()]);
         }
@@ -64,10 +65,11 @@ class ClientController extends AbstractController
     public function regenerateToken(Request $request, Client $client, EntityManagerInterface $em): Response
     {
         if ($this->isCsrfTokenValid('regenerate-token-' . $client->getId(), $request->request->getString('_token'))) {
-            $client->setToken(Client::generateToken());
+            $token = Client::generateToken();
+            $client->setToken($token);
             $em->flush();
 
-            $this->addFlash('success', sprintf('Token neu generiert: %s', $client->getToken()));
+            $this->addFlash('success', sprintf('Token neu generiert: %s', $token));
         }
 
         return $this->redirectToRoute('app_client_show', ['id' => $client->getId()]);

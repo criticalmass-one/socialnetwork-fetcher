@@ -68,36 +68,39 @@ class ClientTokenUserProviderTest extends TestCase
 
     public function testRefreshUserReloadsTheClientFromTheDatabase(): void
     {
-        $stale = new Client();
-        $stale->setToken('valid-token');
+        $fresh = $this->client('valid-token');
 
-        $fresh = new Client();
-        $fresh->setToken('valid-token');
-
-        $repository = $this->createMock(ClientRepository::class);
-        $repository->expects($this->once())
-            ->method('findOneByToken')
-            ->with('valid-token')
-            ->willReturn($fresh);
-
-        $provider = new ClientTokenUserProvider($repository);
-
-        $this->assertSame($fresh, $provider->refreshUser($stale));
+        $this->assertSame($fresh, $this->providerFinding($fresh)->refreshUser($this->client('valid-token')));
     }
 
-    public function testRefreshUserRejectsADisabledOrRotatedClient(): void
+    public function testRefreshUserRejectsARotatedToken(): void
     {
-        $client = new Client();
-        $client->setToken('revoked-token');
-
-        // findOneByToken filters on enabled=true, so a disabled client or a
-        // rotated token simply is not found any more.
-        $repository = $this->createStub(ClientRepository::class);
-        $repository->method('findOneByToken')->willReturn(null);
-
-        $provider = new ClientTokenUserProvider($repository);
-
         $this->expectException(UserNotFoundException::class);
-        $provider->refreshUser($client);
+        $this->providerFinding($this->client('new-token'))->refreshUser($this->client('old-token'));
+    }
+
+    public function testRefreshUserRejectsADisabledClient(): void
+    {
+        $this->expectException(UserNotFoundException::class);
+        $this->providerFinding($this->client('valid-token')->setEnabled(false))->refreshUser($this->client('valid-token'));
+    }
+
+    public function testRefreshUserRejectsADeletedClient(): void
+    {
+        $this->expectException(UserNotFoundException::class);
+        $this->providerFinding(null)->refreshUser($this->client('valid-token'));
+    }
+
+    private function client(string $token): Client
+    {
+        return (new Client())->setName('Client')->setToken($token);
+    }
+
+    private function providerFinding(?Client $client): ClientTokenUserProvider
+    {
+        $repository = $this->createStub(ClientRepository::class);
+        $repository->method('find')->willReturn($client);
+
+        return new ClientTokenUserProvider($repository);
     }
 }
