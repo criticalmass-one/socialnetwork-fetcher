@@ -76,10 +76,13 @@ class SnapshotRunner
                 $records = $this->loadRecords($snapshot);
 
                 if ($records !== null) {
+                    // Saved before the import, so the next run knows it even if this one breaks off.
+                    $snapshot->markDelivered();
+                    $this->entityManager->flush();
                     $newItems = $this->importer->import($snapshot, $records);
                     $snapshot->markImported(count($records), $now);
                 } elseif ($isTooOld) {
-                    $this->fail($snapshot, 'Sammelabruf wurde nicht fertig.', $now);
+                    $this->giveUp($snapshot, 'Sammelabruf wurde nicht fertig.', $now, $snapshot->isDelivered());
                 } else {
                     continue;
                 }
@@ -106,12 +109,7 @@ class SnapshotRunner
                     continue;
                 }
 
-                $this->fail($snapshot, $e->getMessage(), $now);
-
-                // Ordering these posts again would bill them again, see reopenNotStored().
-                if (!$e instanceof BrightDataException) {
-                    $snapshot->markNotStored($e->getMessage(), $now);
-                }
+                $this->giveUp($snapshot, $e->getMessage(), $now, $snapshot->isDelivered() || !$e instanceof BrightDataException);
             }
 
             $this->entityManager->flush();
@@ -234,6 +232,16 @@ class SnapshotRunner
         return $snapshotId !== null && $this->brightData->isReady($snapshotId)
             ? $this->brightData->download($snapshotId)
             : null;
+    }
+
+    /** @param bool $paid ordering these posts again would bill them again, see reopenNotStored() */
+    private function giveUp(BrightDataSnapshot $snapshot, string $error, \DateTimeImmutable $now, bool $paid): void
+    {
+        $this->fail($snapshot, $error, $now);
+
+        if ($paid) {
+            $snapshot->markNotStored($error, $now);
+        }
     }
 
     private function fail(BrightDataSnapshot $snapshot, string $error, \DateTimeImmutable $now): void

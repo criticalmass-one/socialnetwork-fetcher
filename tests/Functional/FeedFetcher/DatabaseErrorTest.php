@@ -2,7 +2,9 @@
 
 namespace App\Tests\Functional\FeedFetcher;
 
+use App\BrightData\BrightDataException;
 use App\BrightData\BrightDataInterface;
+use App\BrightData\BrightDataSnapshotFailedException;
 use App\BrightData\SnapshotRunner;
 use App\Entity\BrightDataSnapshot;
 use App\Entity\Item;
@@ -16,6 +18,7 @@ use App\Model\Profile as ProfileModel;
 use App\NetworkFeedFetcher\NetworkFeedFetcherInterface;
 use App\Tests\Functional\AbstractWebTestCase;
 use App\Tests\Unit\BrightData\PostConverterTest;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /** A database error of one profile must not keep the others from being fetched. */
 class DatabaseErrorTest extends AbstractWebTestCase
@@ -83,7 +86,7 @@ class DatabaseErrorTest extends AbstractWebTestCase
 
         self::assertCount(1, $closed, 'the other collection is imported');
         self::assertSame(BrightDataSnapshot::STATUS_IMPORTED, $this->snapshot($healthyId)->getStatus());
-        self::assertSame(BrightDataSnapshot::STATUS_RUNNING, $this->snapshot($brokenId)->getStatus());
+        self::assertSame(BrightDataSnapshot::STATUS_DELIVERED, $this->snapshot($brokenId)->getStatus());
         self::assertSame(1, $this->countItems(self::HEALTHY));
         self::assertEquals($this->now, $this->reload(97003)->getLastFetchSuccessDateTime(), 'the rest of the collection is stored');
         self::assertSame([self::BROKEN], array_keys($this->snapshot($brokenId)->getProfileUrls()));
@@ -127,6 +130,64 @@ class DatabaseErrorTest extends AbstractWebTestCase
         self::assertCount(1, $api->triggered);
     }
 
+    /** @return iterable<string, array{?\Throwable}> null: Bright Data answers, but the collection is not ready */
+    public static function brightDataOutages(): iterable
+    {
+        yield 'no answer' => [new BrightDataException('HTTP 503: unavailable')];
+        yield 'not ready' => [null];
+    }
+
+    #[DataProvider('brightDataOutages')]
+    public function testPaidCollectionStaysBlockedWhenBrightDataFailsAsItIsGivenUp(?\Throwable $outage): void
+    {
+        $api = $this->brightData();
+        $id = $this->collectionThatCannotBeStored();
+        $this->entityManager()->getConnection()->executeStatement('DROP TRIGGER reject_item');
+        $this->outage($api, $outage);
+
+        self::assertCount(1, $this->runner()->collect($this->now->modify('+25 hours')));
+
+        self::assertSame(BrightDataSnapshot::STATUS_NOT_STORED, $this->snapshot($id)->getStatus());
+        self::assertSame([], $this->dueIds('+30 days'));
+        self::assertCount(1, $api->triggered);
+    }
+
+    #[DataProvider('brightDataOutages')]
+    public function testPaidCollectionStaysBlockedWhenBrightDataFailsDuringTheRetry(?\Throwable $outage): void
+    {
+        $api = $this->brightData();
+        $id = $this->collectionThatCannotBeStored();
+        $this->runner()->collect($this->now->modify('+25 hours'));
+        self::assertSame(BrightDataSnapshot::STATUS_NOT_STORED, $this->snapshot($id)->getStatus());
+        $this->entityManager()->getConnection()->executeStatement('DROP TRIGGER reject_item');
+        $this->outage($api, $outage);
+
+        self::assertSame(1, $this->runner()->reopenNotStored());
+        $this->runner()->collect($this->now->modify('+26 hours'));
+
+        self::assertSame(BrightDataSnapshot::STATUS_NOT_STORED, $this->snapshot($id)->getStatus());
+        self::assertSame([], $this->dueIds('+30 days'));
+
+        $api->error = null;
+        $api->ready = true;
+        self::assertSame(1, $this->runner()->reopenNotStored(), 'the retry can be repeated');
+        self::assertSame(1, $this->runner()->collect($this->now->modify('+27 hours'))[0]['newItems']);
+        self::assertSame(BrightDataSnapshot::STATUS_IMPORTED, $this->snapshot($id)->getStatus());
+        self::assertCount(1, $api->triggered, 'nothing is ordered twice');
+    }
+
+    public function testPaidCollectionThatBrightDataReportsAsFailedReleasesItsProfile(): void
+    {
+        $api = $this->brightData();
+        $id = $this->collectionThatCannotBeStored();
+        $api->error = new BrightDataSnapshotFailedException('failed');
+
+        $this->runner()->collect($this->now->modify('+20 minutes'));
+
+        self::assertSame(BrightDataSnapshot::STATUS_FAILED, $this->snapshot($id)->getStatus());
+        self::assertSame([self::BROKEN], $this->dueIds('+10 hours'));
+    }
+
     public function testFetchButtonReportsTheError(): void
     {
         $this->profile(self::BROKEN, 'mastodon', 'https://social.example/@kaputt');
@@ -142,6 +203,24 @@ class DatabaseErrorTest extends AbstractWebTestCase
         self::assertResponseStatusCodeSame(500);
         self::assertJson((string) $this->client->getResponse()->getContent());
         self::assertStringContainsString('rejected', (string) $this->reload(self::BROKEN)->getLastFetchFailureError());
+    }
+
+    /** Requests one collection and loads it once while the database rejects its post. */
+    private function collectionThatCannotBeStored(): ?int
+    {
+        $this->profile(self::BROKEN, 'instagram_profile', 'https://www.instagram.com/criticalmassbern/');
+        $id = $this->runner()->request([$this->reload(self::BROKEN)], $this->now)[0]->getId();
+        $this->rejectItemsOfBrokenProfile();
+        self::assertSame([], $this->runner()->collect($this->now->modify('+10 minutes')));
+
+        return $id;
+    }
+
+    /** @param BrightDataInterface&object{error: ?\Throwable, ready: bool} $api */
+    private function outage(BrightDataInterface $api, ?\Throwable $error): void
+    {
+        $api->error = $error;
+        $api->ready = false;
     }
 
     private function rejectItemsOfBrokenProfile(): void
@@ -187,12 +266,14 @@ class DatabaseErrorTest extends AbstractWebTestCase
         return $feedFetcher;
     }
 
-    /** @return BrightDataInterface&object{triggered: list<string>} */
+    /** @return BrightDataInterface&object{triggered: list<string>, error: ?\Throwable, ready: bool} */
     private function brightData(): BrightDataInterface
     {
         $api = new class implements BrightDataInterface {
             /** @var list<string> */
             public array $triggered = [];
+            public ?\Throwable $error = null;
+            public bool $ready = true;
 
             public function trigger(string $network, array $inputs): string
             {
@@ -203,7 +284,9 @@ class DatabaseErrorTest extends AbstractWebTestCase
 
             public function isReady(string $snapshotId): bool
             {
-                return true;
+                $this->error && throw $this->error;
+
+                return $this->ready;
             }
 
             public function download(string $snapshotId): array

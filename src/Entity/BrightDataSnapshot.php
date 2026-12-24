@@ -18,11 +18,13 @@ class BrightDataSnapshot
     /** Stored before the request, so a crash in between never orders twice. */
     public const STATUS_REQUESTING = 'requesting';
     public const STATUS_RUNNING = 'running';
+    /** Loaded at least once, so the posts are paid for, but not stored yet. Kept in the database, a later run needs to know. */
+    public const STATUS_DELIVERED = 'delivered';
     public const STATUS_IMPORTED = 'imported';
     public const STATUS_FAILED = 'failed';
     /** Given up because our side could not store it. The posts are paid for, so its profiles are not ordered again. */
     public const STATUS_NOT_STORED = 'not_stored';
-    public const OPEN_STATUSES = [self::STATUS_REQUESTING, self::STATUS_RUNNING];
+    public const OPEN_STATUSES = [self::STATUS_REQUESTING, self::STATUS_RUNNING, self::STATUS_DELIVERED];
     /** While a profile is part of such a collection, it is not requested. */
     public const BLOCKING_STATUSES = [...self::OPEN_STATUSES, self::STATUS_NOT_STORED];
 
@@ -112,6 +114,16 @@ class BrightDataSnapshot
         $this->status = self::STATUS_RUNNING;
     }
 
+    public function markDelivered(): void
+    {
+        $this->status = self::STATUS_DELIVERED;
+    }
+
+    public function isDelivered(): bool
+    {
+        return $this->status === self::STATUS_DELIVERED;
+    }
+
     public function markImported(int $records, \DateTimeImmutable $now): void
     {
         $this->records = $records;
@@ -136,7 +148,7 @@ class BrightDataSnapshot
     public function reopen(): void
     {
         $this->error = null;
-        $this->status = self::STATUS_RUNNING;
+        $this->status = self::STATUS_DELIVERED;
         $this->finishedAt = null;
     }
 

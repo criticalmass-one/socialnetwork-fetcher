@@ -214,7 +214,7 @@ php bin/console app:brightdata:sync --dry-run  # list the profiles that are due
 - Without its own rhythm (`fetchMode`) a profile is fetched every `BRIGHTDATA_MIN_INTERVAL_HOURS` hours. `app:fetch-scheduled` and `fetch-feed` skip these profiles.
 - Existing items are updated, not duplicated: Instagram by permalink, Facebook by publishing time, because Facebook's `pfbid` addresses are not stable.
 - Collections are kept in `bright_data_snapshot` with their record count.
-- If the posts of a profile cannot be stored, the rest of the collection is imported anyway and the collection stays open for that profile only: later runs load it again without ordering it again. After 24 hours it is given up, the error is recorded on the profile and the command exits with an error once. The profile is not ordered again, because its posts are already paid for; once the cause is fixed, `app:brightdata:sync --retry-not-stored` imports them and releases the profile.
+- If the posts of a profile cannot be stored, the rest of the collection is imported anyway and the collection stays open for that profile only: later runs load it again without ordering it again. After 24 hours it is given up, the error is recorded on the profile and the command exits with an error once. The profile is not ordered again, because its posts are already paid for; once the cause is fixed, `app:brightdata:sync --retry-not-stored` imports them and releases the profile. If Bright Data does not answer during that run, nothing is ordered either and the command can be repeated.
 
 
 ### Media download
