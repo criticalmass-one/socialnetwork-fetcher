@@ -105,9 +105,27 @@ php bin/console app:fetch-scheduled
 ```
 
 `app:fetch-scheduled` is meant to run from cron every minute. It holds a lock per network
-(`LOCK_DSN`, default `flock`): a network whose previous run is still in progress is skipped
+(`LOCK_DSN`, default: files in `var/lock`): a network whose previous run is still in progress is skipped
 for that minute, so two runs never fetch the same profiles at once. Other due networks run
 as usual. Do not wrap the cron job in a global `flock` — skipped minutes are not caught up.
+
+A profile that cannot be fetched is recorded on the profile and does not stop the run or change
+its exit code. The command only fails when the run itself is broken, e.g. when not even that state
+could be stored.
+
+#### Being told about failed cron jobs
+
+Cron mails output, not exit codes. Write the output of a job to a log file and print its end only
+when the command fails; with `MAILTO` set, that is what arrives by mail:
+
+```
+MAILTO=admin@example.com
+* * * * * cd /path/to/app && php bin/console app:fetch-scheduled > var/log/cron-fetch.log 2>&1 || tail -n 40 var/log/cron-fetch.log
+```
+
+Jobs that must not overlap and have no lock of their own (media download, transcription) are wrapped
+in `flock` with a lock file inside the app. `-E 0` makes a skipped run count as a success. `var/log`
+and `var/lock` have to exist.
 
 #### Per-profile fetch rhythm
 
@@ -182,7 +200,7 @@ Instagram and Threads profiles can be fetched through the [ScrapeCreators](https
 Instagram profiles, Facebook pages, Threads and TikTok profiles can be fetched through [Bright Data](https://brightdata.com). Set **Abrufdienst** to *Bright Data* in the profile form, or `"fetchProvider": "brightdata"` via `PATCH /api/profiles/{id}`. Needs `BRIGHTDATA_API_KEY` and its own cron entry:
 
 ```
-*/10 * * * * cd /path/to/app && php bin/console app:brightdata:sync >/dev/null 2>&1
+*/10 * * * * cd /path/to/app && php bin/console app:brightdata:sync > var/log/cron-brightdata.log 2>&1 || tail -n 40 var/log/cron-brightdata.log
 ```
 
 ```bash
@@ -195,6 +213,7 @@ php bin/console app:brightdata:sync --dry-run  # list the profiles that are due
 - Without its own rhythm (`fetchMode`) a profile is fetched every `BRIGHTDATA_MIN_INTERVAL_HOURS` hours. `app:fetch-scheduled` and `fetch-feed` skip these profiles.
 - Existing items are updated, not duplicated: Instagram by permalink, Facebook by publishing time, because Facebook's `pfbid` addresses are not stable.
 - Collections are kept in `bright_data_snapshot` with their record count.
+- If the posts of a profile cannot be stored, the rest of the collection is imported anyway and the collection stays open: later runs load it again without ordering it again. After 24 hours it is marked as failed, together with the profiles concerned, and the command exits with an error.
 
 
 ### Media download
@@ -215,7 +234,7 @@ Media files are stored in `public/media/{profileId}/{itemId}/`. Profiles must ha
 Downloads can also be triggered through the REST API (see below): the trigger endpoints mark items `mediaStatus=pending` and return immediately, and the actual (slow) download is performed out-of-band by `app:download-media --pending`. Schedule that command on a cron, e.g.:
 
 ```
-*/5 * * * * cd /path/to/app && php bin/console app:download-media --pending >/dev/null 2>&1
+*/5 * * * * cd /path/to/app && flock -n -E 0 var/lock/download-media.lock php bin/console app:download-media --pending > var/log/cron-media.log 2>&1 || tail -n 40 var/log/cron-media.log
 ```
 
 ### Video transcription
@@ -233,7 +252,7 @@ php bin/console app:transcribe --retry-failed         # retry previously failed 
 Requires `ffmpeg` and the whisper.cpp CLI + a ggml model installed on the server; configure `WHISPER_CLI_PATH`, `WHISPER_MODEL_PATH` and `WHISPER_LANGUAGE` (an empty model path disables transcription). After a feed fetch, videos are queued automatically; drain the queue on a cron alongside the media download:
 
 ```
-*/5 * * * * cd /path/to/app && php bin/console app:transcribe --pending >/dev/null 2>&1
+*/5 * * * * cd /path/to/app && flock -n -E 0 var/lock/transcribe.lock php bin/console app:transcribe --pending > var/log/cron-transcribe.log 2>&1 || tail -n 40 var/log/cron-transcribe.log
 ```
 
 ## Web UI
@@ -336,7 +355,10 @@ fetch built on them runs through `App\Http\UrlGuard` / `App\Http\SafeHttpFetcher
 only `http(s)` without embedded credentials, no host that resolves into a
 loopback/private/link-local network, every redirect hop re-checked, the
 validated IP pinned for the connection, TLS verification on, and a response
-size cap. URLs handed to `yt-dlp` are scheme-checked and passed after `--`.
+size cap. URLs handed to `yt-dlp` are scheme-checked and passed after `--`; its
+generic extractor is only available for direct media URLs on `cdninstagram.com`
+and `fbcdn.net`. Item permalinks are only stored and returned if they are `http(s)`
+addresses.
 
 ## Architecture
 
