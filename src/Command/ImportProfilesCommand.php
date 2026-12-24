@@ -21,6 +21,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 class ImportProfilesCommand extends Command
 {
     private const BATCH_SIZE = 50;
+    private const TOKEN_HEADER = 'X-Criticalmass-Token';
 
     public function __construct(
         private readonly HttpClientInterface $httpClient,
@@ -28,6 +29,8 @@ class ImportProfilesCommand extends Command
         private readonly NetworkRepository $networkRepository,
         private readonly ProfileRepository $profileRepository,
         private readonly string $criticalmassHostname,
+        #[\SensitiveParameter]
+        private readonly string $criticalmassToken = '',
     ) {
         parent::__construct();
     }
@@ -62,7 +65,11 @@ class ImportProfilesCommand extends Command
         do {
             $url = sprintf('https://%s/api/socialnetwork-profiles?page=%d&size=%d', $this->criticalmassHostname, $page, $size);
 
-            $response = $this->httpClient->request('GET', $url);
+            $response = $this->httpClient->request('GET', $url, [
+                'headers' => $this->criticalmassToken === '' ? [] : [self::TOKEN_HEADER => $this->criticalmassToken],
+                // HttpClient would pass the token header on to a foreign host.
+                'max_redirects' => 0,
+            ]);
             $responseData = $response->toArray();
             $apiProfiles = $responseData['data'] ?? [];
             $totalPages = $responseData['meta']['totalPages'] ?? 1;
