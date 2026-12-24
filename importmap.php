@@ -39,4 +39,6 @@ return [
     'tom-select/dist/css/tom-select.bootstrap5.min.css' => ['version' => '2.6.2', 'type' => 'css'],
     'handlebars' => ['version' => '4.7.10'],
     '@orchidjs/unicode-variants' => ['version' => '1.2.2'],
+    '@fortawesome/fontawesome-free/css/all.min.css' => ['version' => '6.7.2', 'type' => 'css'],
+    '@fontsource-variable/inter/index.css' => ['version' => '5.3.2', 'type' => 'css'],
 ];
