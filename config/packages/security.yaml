@@ -7,7 +7,7 @@ security:
     # a shared one instead.
     role_hierarchy:
         ROLE_ADMIN: [ROLE_GROUP_MANAGER]
-        ROLE_API_CLIENT: [ROLE_GROUP_MANAGER]
+        ROLE_API_CLIENT: [ROLE_GROUP_MANAGER, ROLE_API_READER]
 
     providers:
         client_token_provider:
@@ -69,10 +69,14 @@ security:
     access_control:
         - { path: ^/api/doc, roles: PUBLIC_ACCESS }
         - { path: ^/api/docs, roles: PUBLIC_ACCESS }
+        # Read-only clients only have ROLE_API_READER.
+        - { path: ^/api, methods: [GET, HEAD, OPTIONS], roles: ROLE_API_READER }
         - { path: ^/api, roles: ROLE_API_CLIENT }
         - { path: ^/login, roles: PUBLIC_ACCESS }
         # Public per-group feed pages are reachable without authentication.
         - { path: ^/p/, roles: PUBLIC_ACCESS }
+        # Stored photos and videos: MediaController checks the signature.
+        - { path: ^/media/, roles: PUBLIC_ACCESS }
         # Browser media-upload endpoint: authenticated by its own bearer token in
         # the controller, so it is opened here (the admin catch-all would 302 it).
         - { path: ^/media-upload, roles: PUBLIC_ACCESS }

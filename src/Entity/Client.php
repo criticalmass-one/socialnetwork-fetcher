@@ -27,6 +27,10 @@ class Client implements UserInterface
     #[ORM\Column(type: 'boolean', options: ['default' => true])]
     private bool $enabled = true;
 
+    /** Only reads: does not count as a user of its profiles and cannot change anything. */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $readOnly = false;
+
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $createdAt;
 
@@ -88,6 +92,18 @@ class Client implements UserInterface
         return $this;
     }
 
+    public function isReadOnly(): bool
+    {
+        return $this->readOnly;
+    }
+
+    public function setReadOnly(bool $readOnly): self
+    {
+        $this->readOnly = $readOnly;
+
+        return $this;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -130,7 +146,7 @@ class Client implements UserInterface
 
     public function getRoles(): array
     {
-        return ['ROLE_API_CLIENT'];
+        return [$this->readOnly ? 'ROLE_API_READER' : 'ROLE_API_CLIENT'];
     }
 
     public function eraseCredentials(): void

@@ -45,6 +45,9 @@
                                     {% else %}
                                         <span class="badge bg-danger">Deaktiviert</span>
                                     {% endif %}
+                                    {% if client.readOnly %}
+                                        <span class="badge bg-secondary">Nur lesen</span>
+                                    {% endif %}
                                 </td>
                                 <td>{{ client.profiles|length }}</td>
                                 <td>{{ client.createdAt|date('d.m.Y H:i') }}</td>

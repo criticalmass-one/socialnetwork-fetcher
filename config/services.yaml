@@ -24,7 +24,10 @@ services:
             $smartFetchMaxHours: '%env(int:SMART_FETCH_MAX_HOURS)%'
             $webAdminUsername: '%env(WEB_ADMIN_USERNAME)%'
             $webAdminPasswordHash: '%env(WEB_ADMIN_PASSWORD_HASH)%'
-            $mediaDirectory: '%kernel.project_dir%/public/media'
+            $mediaDirectory: '%kernel.project_dir%/var/media'
+            # Where media was stored before app:media:relocate.
+            $legacyMediaDirectory: '%kernel.project_dir%/public/media'
+            $mediaUnsignedBefore: '%env(trim:MEDIA_UNSIGNED_BEFORE)%'
             $ytDlpCookiesFile: '%env(YT_DLP_COOKIES_FILE)%'
             $ytDlpCookiesClient: '%env(YT_DLP_COOKIES_CLIENT)%'
             $whisperCliPath: '%env(WHISPER_CLI_PATH)%'

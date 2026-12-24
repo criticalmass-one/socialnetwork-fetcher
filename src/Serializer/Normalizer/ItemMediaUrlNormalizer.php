@@ -3,7 +3,7 @@
 namespace App\Serializer\Normalizer;
 
 use App\Entity\Item;
-use Symfony\Component\HttpFoundation\UrlHelper;
+use App\Media\MediaUrlGenerator;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -13,9 +13,8 @@ class ItemMediaUrlNormalizer implements NormalizerInterface, NormalizerAwareInte
     use NormalizerAwareTrait;
 
     private const ALREADY_CALLED = 'ITEM_MEDIA_URL_NORMALIZER_ALREADY_CALLED';
-    private const MEDIA_PATH_PREFIX = '/media/';
 
-    public function __construct(private readonly UrlHelper $urlHelper)
+    public function __construct(private readonly MediaUrlGenerator $mediaUrlGenerator)
     {
     }
 
@@ -33,11 +32,11 @@ class ItemMediaUrlNormalizer implements NormalizerInterface, NormalizerAwareInte
         $videoPath = $object->getVideoPath();
 
         $data['photoUrls'] = array_values(array_map(
-            fn(string $path) => $this->buildAbsoluteUrl($path),
+            $this->mediaUrlGenerator->permanentUrl(...),
             $photoPaths,
         ));
 
-        $data['videoUrl'] = $videoPath !== null ? $this->buildAbsoluteUrl($videoPath) : null;
+        $data['videoUrl'] = $videoPath !== null ? $this->mediaUrlGenerator->permanentUrl($videoPath) : null;
 
         return $data;
     }
@@ -54,10 +53,5 @@ class ItemMediaUrlNormalizer implements NormalizerInterface, NormalizerAwareInte
     public function getSupportedTypes(?string $format): array
     {
         return [Item::class => false];
-    }
-
-    private function buildAbsoluteUrl(string $relativePath): string
-    {
-        return $this->urlHelper->getAbsoluteUrl(self::MEDIA_PATH_PREFIX . ltrim($relativePath, '/'));
     }
 }

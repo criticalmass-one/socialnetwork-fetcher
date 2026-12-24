@@ -41,8 +41,8 @@ api_platform:
         ## Media URLs
 
         Items expose both relative paths (`photoPaths`, `videoPath`) and absolute URLs
-        (`photoUrls`, `videoUrl`) built from the current request host. Use the absolute
-        ones for embedding.
+        (`photoUrls`, `videoUrl`). Embed the absolute ones exactly as delivered: they are
+        signed. They do not expire, but stop working when the item is hidden or deleted.
 
         ## Filtering & sorting
 

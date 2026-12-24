@@ -235,14 +235,14 @@ class Item
      * @var list<string>
      */
     #[Groups(['item:read'])]
-    #[ApiProperty(description: 'Absolute URLs of downloaded photo files. Built from photoPaths against the current request host. Empty array when no photos have been downloaded.', readable: true, writable: false)]
+    #[ApiProperty(description: 'Absolute URLs of downloaded photo files. Signed and permanent, served as long as the item is neither hidden nor deleted. Use them exactly as delivered. Empty array when no photos have been downloaded.', readable: true, writable: false)]
     public array $photoUrls = [];
 
     /**
      * Populated at serialization time by ItemMediaUrlNormalizer based on videoPath.
      */
     #[Groups(['item:read'])]
-    #[ApiProperty(description: 'Absolute URL of the downloaded video file. Built from videoPath against the current request host. Null when no video has been downloaded.', readable: true, writable: false)]
+    #[ApiProperty(description: 'Absolute URL of the downloaded video file. Signed and permanent, served as long as the item is neither hidden nor deleted. Use it exactly as delivered. Null when no video has been downloaded.', readable: true, writable: false)]
     public ?string $videoUrl = null;
 
     #[ORM\Column(type: 'string', length: 20, nullable: true)]

@@ -12,7 +12,7 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 /**
  * Profiles and their items are shared between clients, and linking one only
  * takes its public URL. A client may therefore change a profile or its items
- * only while no other client uses that profile.
+ * only while no other client uses that profile. Read-only clients do not count.
  *
  * @extends Voter<string, Profile|Item>
  */
@@ -34,7 +34,7 @@ class ExclusiveProfileVoter extends Voter
             return false;
         }
 
-        $clients = $profile->getClients();
+        $clients = $profile->getOwningClients();
 
         return $clients->count() === 1 && $clients->contains($client);
     }

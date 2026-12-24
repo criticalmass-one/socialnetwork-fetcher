@@ -6,6 +6,7 @@ use App\Entity\Client;
 use App\Entity\Group;
 use App\Entity\Item;
 use App\Entity\Profile;
+use App\Media\MediaUrlGenerator;
 use App\Repository\GroupRepository;
 use App\Repository\ProfileRepository;
 use App\Rss\ItemContentRenderer;
@@ -24,7 +25,6 @@ class FeedController
     private const DEFAULT_LIMIT = 100;
     private const MAX_LIMIT = 200;
     private const DEFAULT_SINCE_HOURS = 168; // 7 days
-    private const MEDIA_PATH_PREFIX = '/media/';
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -32,6 +32,7 @@ class FeedController
         private readonly GroupRepository $groupRepository,
         private readonly Security $security,
         private readonly UrlHelper $urlHelper,
+        private readonly MediaUrlGenerator $mediaUrlGenerator,
         private readonly ItemContentRenderer $contentRenderer,
     ) {
     }
@@ -348,7 +349,7 @@ class FeedController
         $firstPhoto = $item->getPhotoPaths()[0] ?? null;
         if ($firstPhoto !== null) {
             $enclosure = $xmlItem->addChild('enclosure');
-            $enclosure->addAttribute('url', $this->urlHelper->getAbsoluteUrl(self::MEDIA_PATH_PREFIX . ltrim($firstPhoto, '/')));
+            $enclosure->addAttribute('url', $this->mediaUrlGenerator->permanentUrl($firstPhoto));
             $enclosure->addAttribute('type', $this->guessImageMimeType($firstPhoto));
         }
     }
@@ -360,7 +361,7 @@ class FeedController
         $photoPaths = $item->getPhotoPaths();
         if ($photoPaths !== []) {
             $imgs = array_map(
-                fn(string $path) => sprintf('<img src="%s" alt="" />', htmlspecialchars($this->urlHelper->getAbsoluteUrl(self::MEDIA_PATH_PREFIX . ltrim($path, '/')))),
+                fn(string $path) => sprintf('<img src="%s" alt="" />', htmlspecialchars($this->mediaUrlGenerator->permanentUrl($path))),
                 $photoPaths,
             );
             $text = trim($text . "\n\n" . implode("\n", $imgs));

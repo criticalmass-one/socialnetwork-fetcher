@@ -43,7 +43,7 @@ class ProfileTest extends TestCase
     {
         $profile = new Profile();
 
-        $this->assertSame(0, $profile->getClientCount());
+        $this->assertCount(0, $profile->getOwningClients());
     }
 
     public function testDefaultValues(): void

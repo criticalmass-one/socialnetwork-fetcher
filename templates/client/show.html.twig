@@ -10,6 +10,9 @@
     {% else %}
         <span class="badge bg-danger fs-6">Deaktiviert</span>
     {% endif %}
+    {% if client.readOnly %}
+        <span class="badge bg-secondary fs-6">Nur lesen</span>
+    {% endif %}
 {% endblock %}
 
 {% block body %}
@@ -110,6 +113,16 @@
                                 <i class="fas fa-check me-1"></i>Aktivieren
                             </button>
                         {% endif %}
+                    </form>
+                    <form method="post" action="{{ path('app_client_toggle_read_only', {id: client.id}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('read-only-client-' ~ client.id) }}">
+                        <button type="submit" class="btn btn-outline-secondary w-100">
+                            {% if client.readOnly %}
+                                <i class="fas fa-pen me-1"></i>Schreiben erlauben
+                            {% else %}
+                                <i class="fas fa-lock me-1"></i>Nur lesen
+                            {% endif %}
+                        </button>
                     </form>
                     <form method="post" action="{{ path('app_client_delete', {id: client.id}) }}"
                           data-controller="confirm"

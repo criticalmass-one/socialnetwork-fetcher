@@ -2,4 +2,4 @@ flysystem:
     storages:
         default.storage:
             local:
-                directory: '%kernel.project_dir%/public/media'
+                directory: '%kernel.project_dir%/var/media'

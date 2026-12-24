@@ -6,6 +6,7 @@ use App\Entity\Group;
 use App\Entity\Item;
 use App\Entity\Profile;
 use App\Entity\PushSubscription;
+use App\Media\MediaUrlGenerator;
 use App\Push\PushEndpointPolicy;
 use App\Push\PushKeyPolicy;
 use App\Repository\GroupRepository;
@@ -17,7 +18,6 @@ use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpFoundation\UrlHelper;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -35,14 +35,13 @@ use Symfony\Component\Routing\Attribute\Route;
 class PublicGroupController extends AbstractController
 {
     private const ITEMS_PER_PAGE = 20;
-    private const MEDIA_PATH_PREFIX = '/media/';
     private const MAX_PUSH_SUBSCRIPTIONS = 500;
     private const MAX_PUSH_ENDPOINT_LENGTH = 500;
 
     public function __construct(
         private readonly GroupRepository $groupRepository,
         private readonly ItemRepository $itemRepository,
-        private readonly UrlHelper $urlHelper,
+        private readonly MediaUrlGenerator $mediaUrlGenerator,
         private readonly PushSubscriptionRepository $pushSubscriptionRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly \App\PublicPage\PublicPageAnalytics $analytics,
@@ -301,14 +300,14 @@ class PublicGroupController extends AbstractController
             $photos = [];
             if ($group->isShowPhotos()) {
                 foreach ($item->getPhotoPaths() as $path) {
-                    $photos[] = $this->mediaUrl($path);
+                    $photos[] = $this->mediaUrlGenerator->temporaryUrl($path);
                 }
             }
 
             $videoUrl = null;
             $poster = null;
             if ($group->isShowVideos() && $item->getVideoPath() !== null) {
-                $videoUrl = $this->mediaUrl($item->getVideoPath());
+                $videoUrl = $this->mediaUrlGenerator->temporaryUrl($item->getVideoPath());
                 $poster = $photos[0] ?? null;
             }
 
@@ -341,10 +340,5 @@ class PublicGroupController extends AbstractController
         }
 
         return $hash % 360;
-    }
-
-    private function mediaUrl(string $relativePath): string
-    {
-        return $this->urlHelper->getAbsoluteUrl(self::MEDIA_PATH_PREFIX . ltrim($relativePath, '/'));
     }
 }

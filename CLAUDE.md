@@ -44,6 +44,8 @@ php bin/console app:download-media --retry-failed     # retry previously failed 
 php bin/console app:download-media --photos-only      # only photos
 php bin/console app:download-media --videos-only      # only videos
 
+php bin/console app:media:relocate                    # move media from public/media (old place) to var/media
+
 php bin/console app:transcribe                        # transcribe videos for all profiles with transcribeVideos enabled
 php bin/console app:transcribe --profile-id=42        # transcribe a specific profile's videos
 php bin/console app:transcribe --item-id=99           # transcribe a single item's video
@@ -88,7 +90,7 @@ Network fetchers are auto-discovered: any class implementing `NetworkFeedFetcher
 - **Profile** — Social network profile: `id`, `identifier` (URL), `title` (optional display name), `network` (FK), `autoFetch`, `fetchMode`/`fetchIntervalHours` (per-profile rhythm), `fetchSource`, `savePhotos`, `saveVideos`, `transcribeVideos`, `additionalData` (JSON), `deleted`/`deletedAt` (soft delete). `getDisplayName()` returns `title` if set, otherwise `identifier`.
 - **Item** — Feed item: `id`, `profile` (FK), `uniqueIdentifier`, `text`, `title`, `dateTime`, `permalink`, `raw`, `hidden`, `deleted`, `photoPaths` (JSON array), `videoPath`, `mediaStatus`, `mediaError`, `transcript` (text), `transcriptStatus`, `transcriptError`. Supports soft-delete, hide toggles, media downloads, and video transcription.
 - **Network** — Social network definition: `id`, `identifier`, `name`, `icon`, `backgroundColor`, `textColor`, `cronExpression`.
-- **Client** — API client: `id`, `name`, `tokenHash` (SHA-256; the token itself is shown once, on creation or regeneration), `enabled`, `profiles` (ManyToMany via `client_profile` join table), `createdAt`.
+- **Client** — API client: `id`, `name`, `tokenHash` (SHA-256; the token itself is shown once, on creation or regeneration), `enabled`, `readOnly` (role `ROLE_API_READER`: only GET, does not count in `Profile::getOwningClients()`, so it neither keeps a profile alive nor blocks changes by its owner; for `activity`), `profiles` (ManyToMany via `client_profile` join table), `createdAt`.
 - **Group** — Named bundle of a client's profiles (table `profile_group`, unique `(client_id, name)`): `id`, `name`, `description`, `color`, `client` (ManyToOne, NOT NULL — a group belongs to exactly one client, unlike shared profiles), `profiles` (ManyToMany via `profile_group_profile`), `createdAt`. Also carries the **public page** config: `publicPageEnabled`, `publicSlug` (unique), `publicPasswordHash`, `publicTitle`, `publicDescription`, `showPhotos`, `showVideos`, `showTranscript`, `showCaptions`, `timeWindowDays`. Serialization groups `group:read` (incl. `profileCount`, `publicUrl`, `publicPasswordProtected`), `group:detail` (embeds `profiles`), `group:write` (incl. write-only `publicPassword`). Used to read a combined feed per group. See "Public Group Page" below.
 - **PushSubscription** (table `push_subscription`) — a browser Web Push subscription for a group's public page: `id`, `group` (FK, cascade delete), `endpoint`, `p256dh`, `auth`, `createdAt`. See "Push Notifications".
 - **PublicPageEvent** (table `public_page_event`) — public-page views and outbound-link clicks, one row per group, day and link with a counter: `id`, `group` (FK, cascade delete), `type` (`view`|`click`), `url` (nullable, for clicks), `occurredAt` (start of the day), `hits`. Rows from before 24.12.2026 stand for one event each (`hits` = 1, exact time). See "Public Page Analytics".
@@ -125,12 +127,15 @@ Everything on that path goes through `src/Http/`:
 
 ### Media Download System
 
-Profiles can opt into automatic photo/video downloads via `savePhotos` and `saveVideos` flags. Media is stored via Flysystem (local adapter at `public/media/`).
+Profiles can opt into automatic photo/video downloads via `savePhotos` and `saveVideos` flags. Media is stored via Flysystem (local adapter at `var/media/` — data, never clear it).
+
+- **Delivery**: `MediaController` (`/media/…`) checks a signature from `MediaUrlGenerator` plus the visibility of item and profile. `permanentUrl()` for API and RSS (consumers store them), `temporaryUrl()` for public pages. Never build `/media/` addresses by hand outside the admin UI. Unsigned addresses work for items imported before `MEDIA_UNSIGNED_BEFORE`. `app:media:relocate` moves files from the old place `public/media`; `MediaFileLocator` reads both.
 
 - **`MediaUrlExtractor`** — extracts photo URLs from `raw` JSON (RSS.app `description_html` img tags, RSS.app `thumbnail` fallback, Bluesky `post.embed` images, Mastodon `media_attachments[]`). Supports multiple photos per item. Video URL is the item's `permalink` — for Mastodon/Bluesky only when the raw payload actually contains a video attachment/embed (posts without video are skipped instead of failing in yt-dlp); all other networks are probed blindly.
 - **`PhotoDownloader`** — downloads images via HttpClient, stores as `{profileId}/{itemId}/photo_{index}.{ext}` in Flysystem
 - **`YtDlpPhotoDownloader`** — extracts photos (including carousel/album images) via `yt-dlp` in original quality. Used for Instagram, Threads, and Facebook where RSS.app only provides a single thumbnail. Falls back to `PhotoDownloader` if `yt-dlp` is unavailable or returns no results.
 - **`VideoDownloader`** — downloads videos via `yt-dlp` process, stores as `{profileId}/{itemId}/video.{ext}` on disk. Requires `yt-dlp` to be installed; gracefully skips if unavailable.
+- **`YtDlpRunner`** — runs `yt-dlp` for both downloaders in its own directory under `var/media-incoming/`, which is always removed; only finished files are moved to `var/media`. `ulimit -f` caps every file at 100 MB, because `--max-filesize` does not cover HLS and thumbnails.
 - **`MediaDownloadService`** — orchestrates downloads, manages `mediaStatus` lifecycle (`pending` → `downloading` → `completed`/`failed`). Selects download strategy per network: `yt-dlp` for RSS.app-based networks (Instagram, Threads, Facebook), direct URL download for Bluesky/Mastodon. `queueItem()`/`queueProfile()` mark items `pending` (used by the API trigger); `downloadPendingItems()` processes the queue.
 - **`DownloadMediaCommand`** — CLI for bulk downloads with `--profile-id`, `--pending`, `--retry-failed`, `--photos-only`, `--videos-only` options. `--pending` drains the API-queued items.
 - Auto-download triggers after feed fetch when profile has `savePhotos`/`saveVideos` enabled

@@ -53,7 +53,7 @@ use Symfony\Component\TypeInfo\TypeIdentifier;
         ),
         new Delete(
             processor: ClientScopedProfileProcessor::class,
-            description: 'Unlinks a profile from the authenticated client. If no other client references the profile, it is soft-deleted (deleted=true, deletedAt set). Profiles and items are never physically deleted.',
+            description: 'Unlinks a profile from the authenticated client. If no other client references the profile (read-only clients do not count), it is soft-deleted (deleted=true, deletedAt set). Profiles and items are never physically deleted.',
         ),
         new Put(
             security: "is_granted('PROFILE_EXCLUSIVE_EDIT', object)",
@@ -501,8 +501,13 @@ class Profile
         return $this->clients;
     }
 
-    public function getClientCount(): int
+    /**
+     * Clients that keep the profile alive, i.e. all but the read-only ones.
+     *
+     * @return Collection<int, Client>
+     */
+    public function getOwningClients(): Collection
     {
-        return $this->clients->count();
+        return $this->clients->filter(static fn (Client $client): bool => !$client->isReadOnly());
     }
 }

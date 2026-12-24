@@ -44,6 +44,23 @@ class ClientTokenWebTest extends AbstractWebTestCase
         self::assertResponseRedirects();
     }
 
+    public function testReadOnlyCanBeSwitched(): void
+    {
+        $this->loginAsAdmin();
+        $id = $this->entityManager()->getRepository(Client::class)->findOneBy(['name' => 'Client A'])->getId();
+
+        foreach ([true, false] as $readOnly) {
+            $crawler = $this->client->request('GET', '/clients/' . $id);
+            $this->client->submit($crawler->filter('form[action$="/toggle-read-only"]')->form());
+
+            self::assertSame($readOnly, $this->entityManager()->getRepository(Client::class)->find($id)->isReadOnly());
+            self::assertSame($readOnly ? 1 : 0, $this->client->followRedirect()->filter('.badge:contains("Nur lesen")')->count());
+        }
+
+        $this->client->request('POST', '/clients/' . $id . '/toggle-read-only');
+        self::assertFalse($this->entityManager()->getRepository(Client::class)->find($id)->isReadOnly());
+    }
+
     private function apiStatus(string $token): int
     {
         $this->client->request('GET', '/api/profiles', server: ['HTTP_AUTHORIZATION' => 'Bearer ' . $token]);

@@ -78,11 +78,12 @@ nelmio_api_doc:
                 Item responses carry both relative and absolute media URLs:
 
                 - `photoPaths`: array of strings, e.g. `["42/100/photo_0.jpg"]`
-                - `photoUrls`: array of absolute URLs built from the current request host,
-                  e.g. `["https://your-host/media/42/100/photo_0.jpg"]`
+                - `photoUrls`: array of absolute, signed URLs,
+                  e.g. `["https://your-host/media/42/100/photo_0.jpg?s=…"]`
                 - `videoPath` / `videoUrl`: equivalent for the (optional) video
 
-                Use `photoUrls` / `videoUrl` directly for embedding into WordPress posts.
+                Use `photoUrls` / `videoUrl` exactly as delivered for embedding into WordPress
+                posts. They do not expire, but stop working when the item is hidden or deleted.
 
                 ## Filtering
 

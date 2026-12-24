@@ -100,10 +100,10 @@ class ClientScopedProfileProcessor implements ProcessorInterface
         $client->removeProfile($profile);
         $this->em->flush();
 
-        // Refresh to get updated client count
+        // Refresh to get the remaining clients
         $this->em->refresh($profile);
 
-        if ($profile->getClientCount() === 0) {
+        if ($profile->getOwningClients()->isEmpty()) {
             $profile->setDeleted(true);
             $profile->setDeletedAt(new \DateTimeImmutable());
 
