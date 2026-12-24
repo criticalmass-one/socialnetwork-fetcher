@@ -47,7 +47,10 @@ class VideoDownloader
         if (!$process->isSuccessful()) {
             $this->removeDirectoryIfEmpty($outputDir);
 
-            throw new \RuntimeException(sprintf('yt-dlp failed: %s', $process->getErrorOutput() ?: $process->getOutput()));
+            throw new YtDlpException(
+                sprintf('yt-dlp failed (exit code %d)', $process->getExitCode()),
+                $process->getErrorOutput() ?: $process->getOutput(),
+            );
         }
 
         // Find the actual video file — yt-dlp also writes sidecars (.info.json,

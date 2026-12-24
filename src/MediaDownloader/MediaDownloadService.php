@@ -78,7 +78,7 @@ class MediaDownloadService
             } catch (\Throwable $e) {
                 $this->logger->error('Video download failed for item {itemId}: {message}', [
                     'itemId' => $item->getId(),
-                    'message' => $e->getMessage(),
+                    'message' => $e instanceof YtDlpException ? $e->getMessage() . ': ' . $e->output : $e->getMessage(),
                     'exception' => $e,
                 ]);
                 $errors[] = 'Video: ' . $e->getMessage();
