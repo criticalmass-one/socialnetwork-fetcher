@@ -23,7 +23,7 @@ php bin/console feed:list instagram_profile           # list profiles
 php bin/console network:list                          # list registered fetchers
 php bin/console app:fetch-scheduled                   # run scheduled fetches (cron-based, per-network lock skips networks still running; per-profile rhythm via fetchMode)
 php bin/console fetch-feed instagram_profile --ignore-schedule  # also fetch profiles whose own rhythm is not due yet
-php bin/console app:import-profiles                   # import profiles from criticalmass.in API
+php bin/console app:import-profiles                   # import profiles from criticalmass.in API (service token: CRITICALMASS_API_TOKEN)
 php bin/console app:import-items -v                   # import items from criticalmass.in API
 php bin/console app:import-items --network=twitter    # import only one network
 php bin/console app:import-items --dry-run            # preview without writing
