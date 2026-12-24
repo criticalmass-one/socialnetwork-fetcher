@@ -186,6 +186,8 @@ php bin/console app:client:enable <name>              # enable client
 php bin/console app:client:disable <name>             # disable client
 ```
 
+A client marked as read-only ("Nur lesen" on its page in the Web UI) can only send `GET` requests. It does not count as a user of the profiles linked to it: the owning client can still change them, and unlinking the last owning client deactivates the profile.
+
 ### ScrapeCreators
 
 Instagram and Threads profiles can be fetched through the [ScrapeCreators](https://scrapecreators.com) API. The switch is per profile: set **Abrufdienst** to *ScrapeCreators* in the profile form, or `"fetchProvider": "scrapecreators"` via `PATCH /api/profiles/{id}`. Needs `SCRAPECREATORS_API_KEY`.

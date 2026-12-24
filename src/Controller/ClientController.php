@@ -88,6 +88,19 @@ class ClientController extends AbstractController
         return $this->redirectToRoute('app_client_show', ['id' => $client->getId()]);
     }
 
+    #[Route('/{id}/toggle-read-only', name: 'app_client_toggle_read_only', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function toggleReadOnly(Request $request, Client $client, EntityManagerInterface $em): Response
+    {
+        if ($this->isCsrfTokenValid('read-only-client-' . $client->getId(), $request->request->getString('_token'))) {
+            $client->setReadOnly(!$client->isReadOnly());
+            $em->flush();
+
+            $this->addFlash('success', sprintf('Client "%s" %s.', $client->getName(), $client->isReadOnly() ? 'darf nur noch lesen' : 'darf wieder schreiben'));
+        }
+
+        return $this->redirectToRoute('app_client_show', ['id' => $client->getId()]);
+    }
+
     #[Route('/{id}/delete', name: 'app_client_delete', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function delete(Request $request, Client $client, EntityManagerInterface $em): Response
     {

@@ -37,12 +37,13 @@ class ClientListCommand extends Command
                 $client->getId(),
                 $client->getName(),
                 $client->isEnabled() ? 'yes' : 'no',
+                $client->isReadOnly() ? 'yes' : 'no',
                 $client->getProfiles()->count(),
                 $client->getCreatedAt()->format('Y-m-d H:i'),
             ];
         }
 
-        $io->table(['ID', 'Name', 'Enabled', 'Profiles', 'Created'], $rows);
+        $io->table(['ID', 'Name', 'Enabled', 'Read-only', 'Profiles', 'Created'], $rows);
 
         return Command::SUCCESS;
     }
