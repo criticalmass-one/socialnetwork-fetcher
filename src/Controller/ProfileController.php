@@ -339,7 +339,7 @@ class ProfileController extends AbstractController
         // Same instance = failed in this very request, not some time before.
         $error = $profile->getLastFetchFailureDateTime() === $now ? $profile->getLastFetchFailureError() : null;
         $message = $snapshot === null
-            ? 'Für dieses Profil läuft bereits ein Abruf bei Bright Data.'
+            ? 'Für dieses Profil ist bei Bright Data noch ein Abruf offen.'
             : 'Abruf bei Bright Data angefordert. Die Beiträge erscheinen in einigen Minuten.';
 
         if ($isAjax) {

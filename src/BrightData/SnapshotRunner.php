@@ -94,13 +94,24 @@ class SnapshotRunner
                     $this->managerRegistry->resetManager();
                 }
 
+                $snapshot = $this->snapshotRepository->find($id) ?? $snapshot;
+
+                if ($e instanceof SnapshotImportException) {
+                    $newItems = $e->newItems;
+                    $snapshot->keepProfiles($e->profileIds);
+                    $this->entityManager->flush();
+                }
+
                 if (!$isTooOld) {
                     continue;
                 }
 
-                $snapshot = $this->snapshotRepository->find($id) ?? $snapshot;
-                $newItems = $e instanceof SnapshotImportException ? $e->newItems : 0;
-                $this->fail($snapshot, $e->getMessage(), $now, $e instanceof SnapshotImportException ? $e->profileIds : null);
+                $this->fail($snapshot, $e->getMessage(), $now);
+
+                // Ordering these posts again would bill them again, see reopenNotStored().
+                if (!$e instanceof BrightDataException) {
+                    $snapshot->markNotStored($e->getMessage(), $now);
+                }
             }
 
             $this->entityManager->flush();
@@ -108,6 +119,25 @@ class SnapshotRunner
         }
 
         return $closed;
+    }
+
+    /**
+     * Collections given up because their posts could not be stored are loaded
+     * once more by the next collect(), without ordering anything.
+     *
+     * @return int number of collections
+     */
+    public function reopenNotStored(): int
+    {
+        $snapshots = $this->snapshotRepository->findNotStored();
+
+        foreach ($snapshots as $snapshot) {
+            $snapshot->reopen();
+        }
+
+        $this->entityManager->flush();
+
+        return count($snapshots);
     }
 
     /** @return list<Profile> */
@@ -130,7 +160,8 @@ class SnapshotRunner
 
     /**
      * Requests one collection per network. Profiles already waiting for a
-     * result are left out, so nothing is ordered twice.
+     * result, or with a paid one that could not be stored, are left out, so
+     * nothing is ordered twice.
      *
      * A failed request counts as an attempt: whether Bright Data accepted it is
      * unknown after a timeout, and retrying every run could bill it every run.
@@ -205,13 +236,12 @@ class SnapshotRunner
             : null;
     }
 
-    /** @param list<int>|null $profileIds the profiles that failed, all of the collection by default */
-    private function fail(BrightDataSnapshot $snapshot, string $error, \DateTimeImmutable $now, ?array $profileIds = null): void
+    private function fail(BrightDataSnapshot $snapshot, string $error, \DateTimeImmutable $now): void
     {
         $this->logger->error(sprintf('Bright Data, Sammelabruf %s: %s', $snapshot->getSnapshotId() ?? '(ohne Nummer)', $error));
         $snapshot->markFailed($error, $now);
 
-        foreach ($profileIds ?? array_keys($snapshot->getProfileUrls()) as $profileId) {
+        foreach (array_keys($snapshot->getProfileUrls()) as $profileId) {
             $profile = $this->profileRepository->find($profileId);
 
             if ($profile !== null) {
@@ -225,7 +255,7 @@ class SnapshotRunner
     {
         $ids = [];
 
-        foreach ($this->snapshotRepository->findOpen() as $snapshot) {
+        foreach ($this->snapshotRepository->findBlocking() as $snapshot) {
             $ids += array_fill_keys(array_keys($snapshot->getProfileUrls()), true);
         }
 

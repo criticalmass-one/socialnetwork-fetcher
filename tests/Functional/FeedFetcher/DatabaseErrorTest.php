@@ -67,7 +67,7 @@ class DatabaseErrorTest extends AbstractWebTestCase
         self::assertSame(1, $this->countItems(self::HEALTHY));
     }
 
-    public function testCollectionIsRetriedForFreeAndGivenUpAfterADay(): void
+    public function testCollectionIsRetriedForFreeAndNeverOrderedAgain(): void
     {
         $api = $this->brightData();
         $this->profile(self::BROKEN, 'instagram_profile', 'https://www.instagram.com/criticalmassbern/');
@@ -86,15 +86,27 @@ class DatabaseErrorTest extends AbstractWebTestCase
         self::assertSame(BrightDataSnapshot::STATUS_RUNNING, $this->snapshot($brokenId)->getStatus());
         self::assertSame(1, $this->countItems(self::HEALTHY));
         self::assertEquals($this->now, $this->reload(97003)->getLastFetchSuccessDateTime(), 'the rest of the collection is stored');
-        self::assertNotContains(self::BROKEN, $this->dueIds('+10 hours'), 'nothing is ordered while the collection is open');
+        self::assertSame([self::BROKEN], array_keys($this->snapshot($brokenId)->getProfileUrls()));
+        self::assertSame([self::HEALTHY, 97003], $this->dueIds('+10 hours'), 'only the profile that was not stored waits');
 
         $closed = $this->runner()->collect($this->now->modify('+25 hours'));
 
         self::assertCount(1, $closed);
-        self::assertSame(BrightDataSnapshot::STATUS_FAILED, $this->snapshot($brokenId)->getStatus());
+        self::assertSame(BrightDataSnapshot::STATUS_NOT_STORED, $this->snapshot($brokenId)->getStatus());
         self::assertStringContainsString('rejected', (string) $this->reload(self::BROKEN)->getLastFetchFailureError());
         self::assertNull($this->reload(97003)->getLastFetchFailureError());
         self::assertSame([], $this->runner()->collect($this->now->modify('+26 hours')));
+        self::assertSame([self::HEALTHY, 97003], $this->dueIds('+30 days'), 'posts already paid for are not ordered again');
+        self::assertSame([], $this->runner()->request([$this->reload(self::BROKEN)], $this->now->modify('+30 days')));
+
+        $this->entityManager()->getConnection()->executeStatement('DROP TRIGGER reject_item');
+        self::assertSame(1, $this->runner()->reopenNotStored());
+        $closed = $this->runner()->collect($this->now->modify('+30 days'));
+
+        self::assertSame(1, $closed[0]['newItems']);
+        self::assertSame(BrightDataSnapshot::STATUS_IMPORTED, $this->snapshot($brokenId)->getStatus());
+        self::assertNull($this->reload(self::BROKEN)->getLastFetchFailureError());
+        self::assertContains(self::BROKEN, $this->dueIds('+30 days'));
         self::assertCount(2, $api->triggered, 'collecting never orders');
     }
 

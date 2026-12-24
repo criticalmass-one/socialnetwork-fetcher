@@ -20,7 +20,11 @@ class BrightDataSnapshot
     public const STATUS_RUNNING = 'running';
     public const STATUS_IMPORTED = 'imported';
     public const STATUS_FAILED = 'failed';
+    /** Given up because our side could not store it. The posts are paid for, so its profiles are not ordered again. */
+    public const STATUS_NOT_STORED = 'not_stored';
     public const OPEN_STATUSES = [self::STATUS_REQUESTING, self::STATUS_RUNNING];
+    /** While a profile is part of such a collection, it is not requested. */
+    public const BLOCKING_STATUSES = [...self::OPEN_STATUSES, self::STATUS_NOT_STORED];
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -120,5 +124,29 @@ class BrightDataSnapshot
         $this->error = $error;
         $this->status = self::STATUS_FAILED;
         $this->finishedAt = $now;
+    }
+
+    public function markNotStored(string $error, \DateTimeImmutable $now): void
+    {
+        $this->markFailed($error, $now);
+        $this->status = self::STATUS_NOT_STORED;
+    }
+
+    /** Lets the next run load the collection again. */
+    public function reopen(): void
+    {
+        $this->error = null;
+        $this->status = self::STATUS_RUNNING;
+        $this->finishedAt = null;
+    }
+
+    /**
+     * Releases all other profiles, their part of the collection is done.
+     *
+     * @param list<int> $profileIds
+     */
+    public function keepProfiles(array $profileIds): void
+    {
+        $this->profileUrls = array_intersect_key($this->profileUrls, array_flip($profileIds));
     }
 }
