@@ -8,6 +8,7 @@ use App\Entity\Item;
 use App\Entity\Profile;
 use App\Repository\GroupRepository;
 use App\Repository\ProfileRepository;
+use App\Rss\ItemContentRenderer;
 use Doctrine\ORM\EntityManagerInterface;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -31,6 +32,7 @@ class FeedController
         private readonly GroupRepository $groupRepository,
         private readonly Security $security,
         private readonly UrlHelper $urlHelper,
+        private readonly ItemContentRenderer $contentRenderer,
     ) {
     }
 
@@ -43,6 +45,7 @@ class FeedController
         soft-deleted items.
 
         Each `<item>` carries title, link (permalink), description (item text
+        as HTML: plain texts escaped, HTML of websites and Mastodon sanitized,
         with inline `<img>` tags for downloaded photos using absolute URLs),
         pubDate (RFC 2822), guid (item id, isPermaLink="false"), category
         (network name), dc:creator (profile display name), and an `<enclosure>`
@@ -315,7 +318,7 @@ class FeedController
     {
         $xmlItem = $channel->addChild('item');
 
-        $title = $item->getTitle() ?: $this->buildTitleFallback($item->getText() ?? '');
+        $title = $this->contentRenderer->renderTitle($item);
         $this->addChildWithText($xmlItem, 'title', $title);
 
         if ($item->getPermalink() !== null) {
@@ -352,7 +355,7 @@ class FeedController
 
     private function buildItemDescription(Item $item): string
     {
-        $text = $item->getText() ?? '';
+        $text = $this->contentRenderer->renderText($item);
 
         $photoPaths = $item->getPhotoPaths();
         if ($photoPaths !== []) {
@@ -364,15 +367,6 @@ class FeedController
         }
 
         return $text;
-    }
-
-    private function buildTitleFallback(string $text): string
-    {
-        $text = trim(preg_replace('/\s+/', ' ', $text) ?? '');
-        if ($text === '') {
-            return '(ohne Titel)';
-        }
-        return mb_strlen($text) > 80 ? mb_substr($text, 0, 77) . '…' : $text;
     }
 
     private function addChildWithText(\SimpleXMLElement $parent, string $name, string $value, ?string $namespace = null): \SimpleXMLElement

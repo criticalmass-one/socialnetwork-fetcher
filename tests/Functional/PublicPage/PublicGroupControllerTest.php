@@ -203,6 +203,58 @@ class PublicGroupControllerTest extends AbstractApiTestCase
         self::assertStringContainsString('Shared item 1', $this->body($client));
     }
 
+    public function testNewPasswordLocksAgain(): void
+    {
+        $client = static::createClient();
+        $this->makeGroup('locked02', ['password' => 'letmein']);
+
+        $client->request('POST', '/p/locked02/unlock', ['extra' => ['parameters' => ['password' => 'letmein']]]);
+        $client->request('GET', '/p/locked02');
+        self::assertStringContainsString('Shared item 1', $this->body($client));
+
+        $group = $this->em()->getRepository(Group::class)->findOneBy(['publicSlug' => 'locked02']);
+        self::assertInstanceOf(Group::class, $group);
+        $group->setPublicPassword('changed');
+        $this->em()->flush();
+
+        $client->request('GET', '/p/locked02');
+        self::assertStringNotContainsString('Shared item 1', $this->body($client));
+    }
+
+    public function testPasswordAttemptsAreLimitedPerGroup(): void
+    {
+        $client = static::createClient();
+        $this->makeGroup('locked03', ['password' => 'letmein']);
+        $this->makeGroup('locked04', ['name' => 'Other', 'password' => 'letmein']);
+
+        for ($i = 0; $i < 10; ++$i) {
+            $client->request('POST', '/p/locked03/unlock', ['extra' => ['parameters' => ['password' => 'nope']]]);
+            $this->assertResponseStatusCodeSame(200);
+        }
+
+        $client->request('POST', '/p/locked03/unlock', ['extra' => ['parameters' => ['password' => 'letmein']]]);
+        $this->assertResponseStatusCodeSame(429);
+
+        $client->request('POST', '/p/locked04/unlock', ['extra' => ['parameters' => ['password' => 'letmein']]]);
+        $client->request('GET', '/p/locked04');
+        self::assertStringContainsString('Shared item 1', $this->body($client));
+    }
+
+    public function testPageMayBeEmbeddedAndLoadsNothingFromElsewhere(): void
+    {
+        $client = static::createClient();
+        $this->makeGroup('embed01');
+
+        $client->request('GET', '/p/embed01');
+        $headers = $client->getResponse()?->getHeaders() ?? [];
+
+        self::assertArrayNotHasKey('x-frame-options', $headers);
+        self::assertStringNotContainsString('frame-ancestors', $headers['content-security-policy'][0]);
+        self::assertSame(['nosniff'], $headers['x-content-type-options']);
+        self::assertStringContainsString('/assets/vendor/@fortawesome/', $this->body($client));
+        self::assertDoesNotMatchRegularExpression('~<(?:link|script)[^>]+(?:href|src)="(?:https?:)?//~', $this->body($client));
+    }
+
     /** @param array<string, mixed> $opts */
     private function makeGroup(string $slug, array $opts = []): void
     {

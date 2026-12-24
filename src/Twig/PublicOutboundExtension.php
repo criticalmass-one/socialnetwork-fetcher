@@ -3,6 +3,7 @@
 namespace App\Twig;
 
 use App\Entity\Group;
+use App\Http\WebAddress;
 use App\PublicPage\OutboundLinkSigner;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Twig\Extension\AbstractExtension;
@@ -10,8 +11,8 @@ use Twig\TwigFunction;
 
 /**
  * public_out(group, url): rewrites an outbound public-page link to the signed
- * click-tracking redirect (/p/{slug}/go), so every click is counted. Non-http
- * URLs are returned unchanged.
+ * click-tracking redirect (/p/{slug}/go), so every click is counted. Paths on
+ * this site are returned unchanged, everything else that is not http(s) becomes "#".
  */
 class PublicOutboundExtension extends AbstractExtension
 {
@@ -30,9 +31,11 @@ class PublicOutboundExtension extends AbstractExtension
 
     public function outbound(Group $group, ?string $url): string
     {
-        $url = (string) $url;
-        if (!str_starts_with($url, 'http://') && !str_starts_with($url, 'https://')) {
-            return $url;
+        $path = (string) $url;
+        $url = WebAddress::normalize($path);
+
+        if ($url === null) {
+            return $path === '' || preg_match('~^/(?![/\\\\])~', $path) === 1 ? $path : '#';
         }
 
         if ($group->getPublicSlug() === null) {

@@ -32,6 +32,12 @@ class EntryConverter
                 return null;
             }
 
+            $dateTime = new \DateTime($createdAt);
+
+            if (!Item::isPlausibleDateTime($dateTime)) {
+                return null;
+            }
+
             $permalink = self::buildPermalink($handle, $uri);
 
             $feedItem = new Item();
@@ -40,7 +46,7 @@ class EntryConverter
                 ->setUniqueIdentifier($uri)
                 ->setPermalink($permalink)
                 ->setText($text)
-                ->setDateTime(new \DateTime($createdAt))
+                ->setDateTime($dateTime)
                 ->setRaw(json_encode($entry, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE))
             ;
 

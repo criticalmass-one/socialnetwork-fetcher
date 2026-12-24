@@ -40,8 +40,22 @@ class DownloadMediaCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
         if ($input->getOption('pending')) {
-            $count = $this->mediaDownloadService->downloadPendingItems();
-            $io->success(sprintf('Processed %d pending item(s).', $count));
+            ['processed' => $processed, 'failed' => $failed, 'ytDlpMissing' => $ytDlpMissing] = $this->mediaDownloadService->downloadPendingItems();
+
+            if ($ytDlpMissing) {
+                $io->error('yt-dlp is not available, no videos were downloaded.');
+
+                return Command::FAILURE;
+            }
+
+            // Single posts fail all the time (deleted, private); only a run without any success points to a fault.
+            if ($processed > 0 && $failed === $processed) {
+                $io->error(sprintf('All %d pending item(s) failed, see mediaError and the log.', $processed));
+
+                return Command::FAILURE;
+            }
+
+            $io->success(sprintf('Processed %d pending item(s), %d failed.', $processed, $failed));
 
             return Command::SUCCESS;
         }

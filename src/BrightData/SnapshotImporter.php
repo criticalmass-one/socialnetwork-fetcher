@@ -15,6 +15,7 @@ use App\Repository\ItemRepository;
 use App\Repository\ProfileRepository;
 use App\SourceFetcher\SourceFetcher;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -39,6 +40,7 @@ class SnapshotImporter
         private readonly MediaDownloadService $mediaDownloadService,
         private readonly GroupPushNotifier $groupPushNotifier,
         private readonly EntityManagerInterface $entityManager,
+        private readonly ManagerRegistry $managerRegistry,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -47,6 +49,8 @@ class SnapshotImporter
      * @param list<array<string, mixed>> $records
      *
      * @return int number of new items
+     *
+     * @throws SnapshotImportException if posts could not be stored; the other profiles are imported nevertheless
      */
     public function import(BrightDataSnapshot $snapshot, array $records): int
     {
@@ -64,6 +68,8 @@ class SnapshotImporter
         }
 
         $newItems = 0;
+        $notStored = [];
+        $lastError = null;
 
         foreach ($snapshot->getProfileUrls() as $profileId => $url) {
             $profile = $this->profileRepository->find($profileId);
@@ -75,19 +81,27 @@ class SnapshotImporter
             try {
                 $newItems += $this->importProfile($snapshot, $profile, $rowsByUrl[self::normalizeUrl($url)] ?? []);
             } catch (\Throwable $e) {
-                // With a closed EntityManager nothing more can be stored; the
-                // snapshot stays open and the next run imports it again.
+                $this->logger->error(sprintf('Bright-Data-Import für Profil %d: %s', $profileId, $e->getMessage()), ['exception' => $e]);
+
+                // A database error closes the EntityManager. The records are paid for,
+                // so the caller decides whether a later run tries this profile again.
                 if (!$this->entityManager->isOpen()) {
-                    throw $e;
+                    $this->managerRegistry->resetManager();
+                    $notStored[] = $profileId;
+                    $lastError = $e;
+                    continue;
                 }
 
-                $this->logger->error(sprintf('Bright-Data-Import für Profil %d: %s', $profileId, $e->getMessage()), ['exception' => $e]);
                 $this->markFailed($profile, $e->getMessage(), $snapshot->getRequestedAt());
             }
         }
 
         $this->entityManager->flush();
         $this->groupPushNotifier->dispatch();
+
+        if ($lastError !== null) {
+            throw new SnapshotImportException($notStored, $newItems, $lastError);
+        }
 
         return $newItems;
     }

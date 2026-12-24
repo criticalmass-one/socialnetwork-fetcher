@@ -27,7 +27,8 @@ class BrightDataSyncCommand extends Command
 
     protected function configure(): void
     {
-        $this->addOption('dry-run', null, InputOption::VALUE_NONE, 'Nur anzeigen, welche Profile angefordert würden');
+        $this->addOption('dry-run', null, InputOption::VALUE_NONE, 'Nur anzeigen, welche Profile angefordert würden')
+            ->addOption('retry-not-stored', null, InputOption::VALUE_NONE, 'Aufgegebene Sammelabrufe, die sich nicht speichern ließen, ohne neue Bestellung noch einmal einspielen');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -58,6 +59,10 @@ class BrightDataSyncCommand extends Command
         $failed = false;
 
         try {
+            if ($input->getOption('retry-not-stored')) {
+                $io->writeln(sprintf('  %d Sammelabrufe wieder geöffnet', $this->runner->reopenNotStored()));
+            }
+
             foreach ($this->runner->collect($now) as ['snapshot' => $snapshot, 'newItems' => $newItems]) {
                 $failed = $this->report($io, $snapshot, sprintf('%d Datensätze, %d neue Beiträge', $snapshot->getRecords() ?? 0, $newItems)) || $failed;
             }
@@ -74,7 +79,7 @@ class BrightDataSyncCommand extends Command
 
     private function report(SymfonyStyle $io, BrightDataSnapshot $snapshot, string $message): bool
     {
-        $failed = $snapshot->getStatus() === BrightDataSnapshot::STATUS_FAILED;
+        $failed = in_array($snapshot->getStatus(), [BrightDataSnapshot::STATUS_FAILED, BrightDataSnapshot::STATUS_NOT_STORED], true);
         $io->writeln(sprintf(
             '  %s %s: %s',
             $snapshot->getNetwork(),

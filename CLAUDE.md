@@ -23,7 +23,7 @@ php bin/console feed:list instagram_profile           # list profiles
 php bin/console network:list                          # list registered fetchers
 php bin/console app:fetch-scheduled                   # run scheduled fetches (cron-based, per-network lock skips networks still running; per-profile rhythm via fetchMode)
 php bin/console fetch-feed instagram_profile --ignore-schedule  # also fetch profiles whose own rhythm is not due yet
-php bin/console app:import-profiles                   # import profiles from criticalmass.in API
+php bin/console app:import-profiles                   # import profiles from criticalmass.in API (service token: CRITICALMASS_API_TOKEN)
 php bin/console app:import-items -v                   # import items from criticalmass.in API
 php bin/console app:import-items --network=twitter    # import only one network
 php bin/console app:import-items --dry-run            # preview without writing
@@ -63,6 +63,8 @@ Command → FeedFetcher → ProfileFetcher (loads profiles)
                       → MediaDownloadService (downloads photos/videos if profile flags set)
 ```
 
+A failing profile never stops the run: `FeedFetcher` resets the EntityManager (Doctrine closes it after a database error), records the error on the profile and goes on. Only if that cannot be stored either, the run ends with an exception. Model items shorten identifiers over 255 characters to a hash, the direct API converters skip entries with an implausible date, and `HomepageFeedFetcher` keeps the newest `FetchInfo::getCount()` entries.
+
 After each fetch, `FeedFetcher` updates `lastFetchSuccessDateTime` / `lastFetchFailureDateTime` / `lastFetchFailureError` on the profile. Errors caught via exception or `markAsFailed()` (e.g. invalid identifier) are both persisted.
 
 ### Service Wiring
@@ -89,7 +91,7 @@ Network fetchers are auto-discovered: any class implementing `NetworkFeedFetcher
 - **Client** — API client: `id`, `name`, `tokenHash` (SHA-256; the token itself is shown once, on creation or regeneration), `enabled`, `profiles` (ManyToMany via `client_profile` join table), `createdAt`.
 - **Group** — Named bundle of a client's profiles (table `profile_group`, unique `(client_id, name)`): `id`, `name`, `description`, `color`, `client` (ManyToOne, NOT NULL — a group belongs to exactly one client, unlike shared profiles), `profiles` (ManyToMany via `profile_group_profile`), `createdAt`. Also carries the **public page** config: `publicPageEnabled`, `publicSlug` (unique), `publicPasswordHash`, `publicTitle`, `publicDescription`, `showPhotos`, `showVideos`, `showTranscript`, `showCaptions`, `timeWindowDays`. Serialization groups `group:read` (incl. `profileCount`, `publicUrl`, `publicPasswordProtected`), `group:detail` (embeds `profiles`), `group:write` (incl. write-only `publicPassword`). Used to read a combined feed per group. See "Public Group Page" below.
 - **PushSubscription** (table `push_subscription`) — a browser Web Push subscription for a group's public page: `id`, `group` (FK, cascade delete), `endpoint`, `p256dh`, `auth`, `createdAt`. See "Push Notifications".
-- **PublicPageEvent** (table `public_page_event`) — one timestamped row per public-page view or outbound-link click: `id`, `group` (FK, cascade delete), `type` (`view`|`click`), `url` (nullable, for clicks), `occurredAt`. See "Public Page Analytics".
+- **PublicPageEvent** (table `public_page_event`) — public-page views and outbound-link clicks, one row per group, day and link with a counter: `id`, `group` (FK, cascade delete), `type` (`view`|`click`), `url` (nullable, for clicks), `occurredAt` (start of the day), `hits`. Rows from before 24.12.2026 stand for one event each (`hits` = 1, exact time). See "Public Page Analytics".
 
 ### Outbound HTTP Safety (SSRF guard)
 
@@ -114,6 +116,11 @@ Everything on that path goes through `src/Http/`:
 - **yt-dlp** (`VideoDownloader`, `YtDlpPhotoDownloader`) — the permalink is
   checked with `assertFetchableUrl()` and passed after a `--` separator, so it
   can never be read as an option (`--exec …` would be remote code execution).
+  `YtDlpUrlPolicy` leaves the generic extractor on only for `cdninstagram.com` and
+  `fbcdn.net` (direct video files from ScrapeCreators/Bright Data need it) and
+  rejects redirect pages. `mediaError` gets a short message, the output goes to the log.
+- **`WebAddress`** — `Item::setPermalink()`/`getPermalink()` turn everything that is
+  not an http(s) address into null, `public_out()` turns it into `#`.
 - `framework.http_client.default_options` caps redirects at 5 for every client.
 
 ### Media Download System
@@ -161,7 +168,7 @@ RSS.app keeps deactivating Instagram feeds, so Instagram and Threads can be read
 `src/BrightData/`, switched by `Profile.fetchProvider = brightdata`. **New profiles default to it:** `DefaultFetchProvider` (via the `prePersist` listener `ProfileDefaultFetchProviderListener`, and on API reactivation) sets `brightdata` for Instagram, Threads, Facebook pages and TikTok when no provider was given — except links to single Facebook events or groups (`facebook.com/events/…`, `/groups/…`). Unlike the other providers it has **no NetworkFeedFetcher**: a collection takes minutes, so `app:brightdata:sync` (own cron) requests it in one run and imports it in a later one.
 
 - **`SnapshotRunner`** — `collect()` closes finished collections, `findDue()` picks profiles (`BRIGHTDATA_MIN_INTERVAL_HOURS`, or `FetchScheduler` when `fetchMode` is set), `request()` orders one collection per network. `FeedFetcher` filters these profiles out entirely; passing them through would write back stale fetch dates.
-- **`BrightDataSnapshot`** (table `bright_data_snapshot`) — stored *before* the request, so a crash or timeout never orders (and bills) twice. Open snapshots block their profiles; given up after 24 hours.
+- **`BrightDataSnapshot`** (table `bright_data_snapshot`) — stored *before* the request, so a crash or timeout never orders (and bills) twice. Open snapshots block their profiles; given up after 24 hours. A database error leaves the snapshot open too, reduced to the profiles that could not be stored (the records are paid for and loading them again is free); all others are imported in the same run. A collection that was loaded once has the status `delivered`, also after a retry; when Bright Data does not answer at the 24-hour limit it is therefore not treated as a failed order. After 24 hours it becomes `not_stored` and keeps blocking those profiles, so nothing is ordered twice, until `app:brightdata:sync --retry-not-stored`.
 - **Cost guard**: billed per returned post, rows without posts are free. Start date = last success − 1 day (at most 90 days), 100 posts per profile, and the ids of posts we already have from that period go along as `posts_to_not_include` (`PostConverter::knownPostId()`: Instagram decodes the shortcode, so RSS.app items work too; Facebook reads `facebook.com/<post_id>` or `raw.id`; TikTok the number in `/video/<id>`). **Threads** rejects `posts_to_not_include` (and `url`/`num_of_posts`: it takes only `profile_url` and dates), so its overlap is billed — negligible at its volume. Excluded posts are not billed (tested 20.12.2026), so the interval (default 6 h) does not change the cost. A failed request counts as an attempt.
 - **`SnapshotImporter`** — `error_code` is `dead_page` for quiet, private and deleted accounts alike; only the message ("… for the specified period") marks a quiet one as success. `lastFetchSuccessDateTime` is the time of the request. Media is queued (`mediaStatus=pending`).
 - **`PostConverter`** — Instagram uses the same permalink form as RSS.app. Facebook's `pfbid` URLs are unstable: new items use `https://www.facebook.com/<post_id>` as `uniqueIdentifier`, existing ones are matched by profile and publishing second and keep theirs. Text and pictures of shared posts come from `original_post`. Threads uses RSS.app's `https://threads.net/@<name>/post/<code>`, TikTok `https://www.tiktok.com/@<name>/video/<id>`. A TikTok video entry names the post, not the expiring CDN file, so yt-dlp fetches it.
@@ -196,7 +203,7 @@ single column) at `/p/{publicSlug}`, configurable per group.
 
 - **`Group` public-page fields** (see the entity above): `publicPageEnabled` gates reachability, `publicSlug` (unique, unguessable) is the URL token, `publicPasswordHash` an optional password, `publicTitle`/`publicDescription` the heading, `showPhotos`/`showVideos`/`showTranscript`/`showCaptions` the content toggles, `timeWindowDays` the look-back window (null = all).
 - **`PublicSlugGenerator`** (`src/Group/`) — 16-char base62 slug, collision-checked against `public_slug`. A slug is generated automatically the first time the page is enabled (Web-UI controller and API processor); it is never overwritten on later edits and can be rotated via the regenerate action.
-- **`PublicGroupController`** (`/p/{slug}`, no auth) — `page` renders the feed, `more` returns the next infinite-scroll fragment, `unlock` handles the password gate (verified password stored in the session). **Media/caption exposure is decided server-side** in `buildViewItems()` — disabled photos/videos/transcripts never reach the browser. Uses `ItemRepository::findPaginatedForPublicGroup()` / `countForPublicGroup()` (live members, hidden/deleted excluded, optional time window). 404 when the group is missing or its page is disabled.
+- **`PublicGroupController`** (`/p/{slug}`, no auth) — `page` renders the feed, `more` returns the next infinite-scroll fragment, `unlock` handles the password gate (at most 10 attempts per visitor and group in 15 minutes; the session keeps a fingerprint of the password hash, so a new password locks the page again). **Media/caption exposure is decided server-side** in `buildViewItems()` — disabled photos/videos/transcripts never reach the browser. Uses `ItemRepository::findPaginatedForPublicGroup()` / `countForPublicGroup()` (live members, hidden/deleted excluded, optional time window). 404 when the group is missing or its page is disabled.
 - **Security**: `/p/` is opened as `PUBLIC_ACCESS` in `security.yaml` (before the admin catch-all). Password-protected pages are gated purely in the controller via a session flag — no user/login system.
 - **Rendering**: standalone Twig under `templates/public/` (`base` with its own light/dark CSS, `group`, `_cards`, `_card`, `password`), a dedicated `public` importmap entrypoint (`assets/public.js`) that boots only the `public_feed` Stimulus controller (infinite scroll, "… mehr" caption clamp, `playVideo` action), and Twig filters/functions in `src/Twig/`: `public_linkify` (escapes then linkifies URLs/hashtags/mentions), `public_profile_name` (shows the profile title, else the handle derived from the identifier, not the full URL), `public_out(group, url)` (see Analytics).
 - **Card behaviour**: profile name/avatar, photos, the post **date/time**, and the collapsible profile list all link to the original post/network via `public_out` (counted clicks). **Videos do not autoplay** — the cover links to the Instagram post; a separate "Video hier abspielen" button (`playVideo`) reveals the local `<video>`. The header shows a collapsible "N Profile in dieser Gruppe" list (live members, linked to their network pages).
@@ -206,7 +213,7 @@ single column) at `/p/{publicSlug}`, configurable per group.
 ### Public Page Analytics
 
 Admin-only view/click statistics for public group pages, backed by the
-`PublicPageEvent` table (one timestamped row per event).
+`PublicPageEvent` table (one counter row per day; always sum `hits`, never count rows).
 
 - **`PublicPageAnalytics`** (`src/PublicPage/`) — `recordView(Group)`, `recordClick(Group, url)`, and `summary(Group)` (total views/clicks, views in the last 7/30 days, top clicked links). Uses `PublicPageEventRepository`.
 - **Views**: `PublicGroupController::page` records a view on every `GET /p/{slug}` (server-side, counts every hit).
@@ -221,8 +228,9 @@ pending rework; backend + endpoints stay in place). Re-enable by re-adding the
 `data-controller="push-subscribe"` button block.
 
 - **`src/Push/`** — `WebPushSender` (minishlink/web-push + VAPID; prunes expired 404/410 subscriptions; no-op without VAPID keys), `GroupPushNotifier` (accumulates new-item counts per public group during a fetch run, dispatches one bundled notification per group — "3 neue Beiträge …"), `WebPushSenderInterface`.
+- **Failures stay contained**: every subscription is sent on its own and an unusable one is skipped; `dispatch()` logs errors instead of stopping the fetch run.
 - **Trigger**: `FeedFetcher` records the per-profile new-item delta (`FeedItemPersisterInterface::getNewCount()`) and calls `GroupPushNotifier::dispatch()` at the end of the run (bundled-per-fetch).
-- **Endpoints** (public, under `/p/`): `POST /p/{slug}/push/subscribe` + `/unsubscribe`. Service worker served as a static file at `public/push-sw.js` (root scope covers `/p/`). Stimulus `push_subscribe_controller`. VAPID keys via `VAPID_*` env (empty disables push); `DEFAULT_URI` drives absolute notification links from the fetch cron.
+- **Endpoints** (public, under `/p/`): `POST /p/{slug}/push/subscribe` + `/unsubscribe`. `subscribe` checks endpoint and keys (`PushEndpointPolicy`, `PushKeyPolicy`), allows 20 requests per visitor and hour and 500 subscriptions per group, and answers 404 without VAPID keys. Service worker served as a static file at `public/push-sw.js` (root scope covers `/p/`). Stimulus `push_subscribe_controller`. VAPID keys via `VAPID_*` env (empty disables push); `DEFAULT_URI` drives absolute notification links from the fetch cron.
 
 ### Browser Media Upload & Chrome Extension
 
@@ -232,7 +240,7 @@ Facebook videos download reliably; keep `yt-dlp` on the **nightly** channel). Th
 workaround pushes media in from a logged-in browser (residential IP).
 
 - **`MediaUploadController`** — `POST /media-upload` (bearer `MEDIA_UPLOAD_TOKEN`, opened as `PUBLIC_ACCESS`, token checked in the controller). Attaches an uploaded video/photos to the item matching the given `permalink` (matches `/p/`, `/reel/`, `/reels/`, `/tv/` forms and trailing slash), marks `mediaStatus=completed`, and queues transcription for videos on transcribe-enabled profiles. If no item exists yet, it **creates one** from the posted `author` (matched to a profile via `ProfileRepository::findOneByAccountName`), `text` and `dateTime`, using the permalink as `uniqueIdentifier` so a later RSS.app fetch dedupes instead of duplicating. Stores files via the Flysystem media storage.
-- **`browser-extension/`** (Manifest V3) — on an Instagram post page, resolves the media via Instagram's own API (`api/v1/media/{id}/info/`, media id derived from the shortcode, `X-IG-App-ID`; falls back to `og:`/page-JSON), downloads the bytes with the browser session and uploads them to `/media-upload`. Options page holds the app URL + token. See `browser-extension/README.md`.
+- **`browser-extension/`** (Manifest V3) — on an Instagram post page, resolves the media via Instagram's own API (`api/v1/media/{id}/info/`, media id derived from the shortcode, `X-IG-App-ID`; falls back to `og:`/page-JSON), downloads the bytes with the browser session and uploads them to `/media-upload`. Options page holds the token (`chrome.storage.local`); the app URL is fixed in `settings.js`. See `browser-extension/README.md`.
 
 ### Creating Profiles & Network Detection
 
@@ -270,6 +278,9 @@ Custom `App\Serializer\Serializer` (not Symfony's framework serializer). Uses `N
 - **Stimulus controllers** (`assets/controllers/`): `profile_list_controller` (also drives sorting — see below), `item_list_controller`, `profile_fetch_controller`, `profile_toggle_controller`, `toggle_controller`, `confirm_controller`, `flash_controller`, `media_download_controller`, `searchable_select_controller` (Tom Select on `<select>` carrying `data-controller="searchable-select"`, e.g. the group profile picker — searches label + per-option `data-title`/`data-identifier`), `push_subscribe_controller` (public page), `public_feed_controller` (public group page, separate `public` importmap entrypoint).
 - **Profile list** (`/profiles`): AJAX search + network/status filters **and a sort dropdown** (`ProfileRepository::findPaginated($sort)`: `identifier`, `fetch_desc`/`fetch_asc` by `lastFetchSuccessDateTime`, `created_desc`/`created_asc` by `createdAt`; date sorts keep NULLs last on both MySQL and PostgreSQL via a `HIDDEN` flag).
 - **Group profile membership**: the `GroupType` profiles field uses the searchable select; on save `GroupController::reconcileGroupProfilesWithClient` auto-links an admin-added profile to the group's client (client-token users stay restricted to their own profiles), so the group ⊆ client invariant holds.
+- **Security headers**: `SecurityHeadersSubscriber` sets them for every response. Public pages (`/p/…`) may be embedded by other sites, everything else may not. The full CSP is report-only. Static files get `nosniff` from `public/.htaccess`.
+- **Fonts and icons are served locally**: Font Awesome and Inter come through `importmap.php`; no template or stylesheet loads from a CDN. Font Awesome is linked with `asset()` in both base templates because the password page has no JavaScript.
+- **RSS output** (`FeedController`): `App\Rss\ItemContentRenderer` escapes the plain texts and sanitizes the HTML of `homepage` and `mastodon` items (sanitizer `feed_item`). A new network that delivers HTML has to be added there.
 - **CSS**: Custom design system in `assets/styles/app.css` (dark sidebar, stat cards, network cards, data tables)
 - **AJAX patterns**: Profile and item lists use Stimulus + Handlebars for client-side rendering with AJAX pagination, search, and filtering. Controllers return JSON when `X-Requested-With: XMLHttpRequest` header is present.
 
@@ -398,7 +409,7 @@ Produktion stehen bewusst nicht hier, weil dieses Repo öffentlich ist.** Sie st
 - `app:fetch-scheduled` läuft **jede Minute** und prüft je Netzwerk `Network.cronExpression`
   (`isDue($now)`). Netzwerke **ohne** `cronExpression` werden nie geplant abgerufen (z. B. `facebook_event`,
   `telegram_chat`, `whatsapp_chat`). Das ist so gewollt, nicht kaputt.
-- **Sperre je Netzwerk** (PR #134, `symfony/lock`, `LOCK_DSN=flock`): Läuft ein Netzwerk noch, wird es in
+- **Sperre je Netzwerk** (PR #134, `symfony/lock`, `LOCK_DSN`, Sperrdateien in `var/lock`): Läuft ein Netzwerk noch, wird es in
   dieser Minute übersprungen. **Die Cron-Zeile nie in ein globales `flock` packen.** Verpasste Minuten
   holt niemand nach, Instagram und Threads fielen sonst hinter langen Facebook-Läufen aus.
 - `autoFetch = false` wird seit PR #141 auf allen Abrufwegen beachtet.

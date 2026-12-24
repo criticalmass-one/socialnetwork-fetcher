@@ -15,6 +15,7 @@ services:
         autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
         bind:
             $criticalmassHostname: '%env(CRITICALMASS_HOSTNAME)%'
+            $criticalmassToken: '%env(trim:CRITICALMASS_API_TOKEN)%'
             $scrapeCreatorsApiKey: '%env(SCRAPECREATORS_API_KEY)%'
             $scrapeCreatorsMinIntervalHours: '%env(int:SCRAPECREATORS_MIN_INTERVAL_HOURS)%'
             $brightDataApiKey: '%env(BRIGHTDATA_API_KEY)%'

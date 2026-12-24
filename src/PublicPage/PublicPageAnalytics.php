@@ -8,7 +8,7 @@ use App\Repository\PublicPageEventRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Records public-page views and outbound-link clicks (one timestamped row each)
+ * Records public-page views and outbound-link clicks (one counter per day)
  * and aggregates them into the admin-only statistics summary.
  */
 class PublicPageAnalytics
@@ -38,19 +38,25 @@ class PublicPageAnalytics
         return [
             'views' => $this->repository->countByGroupAndType($group, PublicPageEvent::TYPE_VIEW),
             'clicks' => $this->repository->countByGroupAndType($group, PublicPageEvent::TYPE_CLICK),
-            'views7' => $this->repository->countByGroupAndType($group, PublicPageEvent::TYPE_VIEW, new \DateTimeImmutable('-7 days')),
-            'views30' => $this->repository->countByGroupAndType($group, PublicPageEvent::TYPE_VIEW, new \DateTimeImmutable('-30 days')),
+            'views7' => $this->repository->countByGroupAndType($group, PublicPageEvent::TYPE_VIEW, new \DateTimeImmutable('today -7 days')),
+            'views30' => $this->repository->countByGroupAndType($group, PublicPageEvent::TYPE_VIEW, new \DateTimeImmutable('today -30 days')),
             'topLinks' => $this->repository->topClickedUrls($group, 10),
         ];
     }
 
     private function record(Group $group, string $type, ?string $url): void
     {
+        $today = new \DateTimeImmutable('today');
+
+        if ($this->repository->incrementSince($group, $type, $url, $today)) {
+            return;
+        }
+
         $event = (new PublicPageEvent())
             ->setGroup($group)
             ->setType($type)
             ->setUrl($url)
-            ->setOccurredAt(new \DateTimeImmutable());
+            ->setOccurredAt($today);
 
         $this->entityManager->persist($event);
         $this->entityManager->flush();

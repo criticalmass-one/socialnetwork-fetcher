@@ -4,6 +4,9 @@ namespace App\Model;
 
 class Item
 {
+    /** Length of the column Entity\Item::$uniqueIdentifier. */
+    private const int MAX_IDENTIFIER_LENGTH = 255;
+
     protected ?int $id = null;
     protected ?int $profileId = null;
     protected ?string $uniqueIdentifier = null;
@@ -52,9 +55,12 @@ class Item
         return $this->uniqueIdentifier;
     }
 
+    /** An identifier too long to be stored is replaced by its hash, so the item is still recognised. */
     public function setUniqueIdentifier(string $uniqueIdentifier): Item
     {
-        $this->uniqueIdentifier = $uniqueIdentifier;
+        $this->uniqueIdentifier = mb_strlen($uniqueIdentifier) > self::MAX_IDENTIFIER_LENGTH
+            ? 'sha256:' . hash('sha256', $uniqueIdentifier)
+            : $uniqueIdentifier;
 
         return $this;
     }
@@ -105,6 +111,12 @@ class Item
         $this->dateTime = $dateTime;
 
         return $this;
+    }
+
+    /** Whether a date out of a third-party feed can be a publishing date. */
+    public static function isPlausibleDateTime(\DateTimeInterface $dateTime): bool
+    {
+        return $dateTime >= new \DateTimeImmutable('1970-01-01 00:00:00 UTC') && $dateTime <= new \DateTimeImmutable('+1 year');
     }
 
     public function getHidden(): bool

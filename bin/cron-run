@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs a command silently and prints the end of its output only if it fails,
+# so that cron sends a mail exactly then. Every run has its own output file.
+output=$(mktemp) || exit 1
+trap 'rm -f "$output"' EXIT
+
+"$@" > "$output" 2>&1
+status=$?
+
+[ "$status" -eq 0 ] || tail -n 40 "$output"
+
+exit "$status"

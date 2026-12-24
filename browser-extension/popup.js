@@ -58,7 +58,7 @@ async function init() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const isPost = tab?.url && /^https:\/\/www\.instagram\.com\/(p|reel)\//.test(tab.url);
 
-    const { token } = await chrome.storage.sync.get(['token']);
+    const token = await loadToken();
     if (!token) {
         notReadyEl.hidden = false;
         notReadyEl.innerHTML = 'Kein Token gesetzt. Bitte zuerst in den <a href="#" id="o2">Einstellungen</a> hinterlegen.';
