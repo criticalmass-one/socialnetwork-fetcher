@@ -7,7 +7,10 @@
 # composer.phar at /usr/lib/plesk-9.0/composer.phar) — override any of the
 # variables below via the environment if your layout differs:
 #
-#   PHP=/usr/bin/php COMPOSER=/usr/local/bin/composer ./deploy.sh
+#   PHP=/usr/bin/php COMPOSER_PHAR=/usr/local/bin/composer.phar ./deploy.sh
+#
+# Not COMPOSER: Composer itself reads that variable as the path to
+# composer.json and aborts with "does not contain valid JSON".
 #
 # What it does (in order):
 #   1. rm -rf var/cache/<env>, then composer install --no-dev (classmap-authoritative)
@@ -25,7 +28,17 @@ set -euo pipefail
 # ---------- configurable paths --------------------------------------------- #
 
 PHP="${PHP:-/opt/plesk/php/8.5/bin/php}"
-COMPOSER="${COMPOSER:-/usr/lib/plesk-9.0/composer.phar}"
+COMPOSER_PHAR="${COMPOSER_PHAR:-/usr/lib/plesk-9.0/composer.phar}"
+
+# Older instructions passed the phar as COMPOSER=…. Composer would read that as
+# its composer.json, so take it over as COMPOSER_PHAR and drop it.
+if [[ -n "${COMPOSER:-}" ]]; then
+    if [[ "$COMPOSER" == *.phar ]]; then
+        echo "  COMPOSER=$COMPOSER is taken as COMPOSER_PHAR (Composer reads COMPOSER as composer.json)."
+        COMPOSER_PHAR="$COMPOSER"
+    fi
+    unset COMPOSER
+fi
 APP_ENV="${APP_ENV:-prod}"
 
 # ---------- helpers --------------------------------------------------------- #
@@ -49,14 +62,14 @@ if [[ ! -x "$PHP" ]]; then
     echo "✗ PHP binary not executable: $PHP" >&2
     exit 1
 fi
-if [[ ! -f "$COMPOSER" ]]; then
-    echo "✗ Composer phar not found: $COMPOSER" >&2
+if [[ ! -f "$COMPOSER_PHAR" ]]; then
+    echo "✗ Composer phar not found: $COMPOSER_PHAR" >&2
     exit 1
 fi
 
 export APP_ENV
 ok "PHP: $($PHP -v | head -n1)"
-ok "Composer: $($PHP "$COMPOSER" --version | head -n1)"
+ok "Composer: $($PHP "$COMPOSER_PHAR" --version | head -n1)"
 ok "APP_ENV=$APP_ENV"
 
 # ---------- 1. composer install -------------------------------------------- #
@@ -69,7 +82,7 @@ step "Remove stale compiled cache ($APP_ENV)"
 rm -rf "var/cache/$APP_ENV"
 
 step "composer install (no-dev, optimized autoloader)"
-$PHP "$COMPOSER" install \
+$PHP "$COMPOSER_PHAR" install \
     --no-dev \
     --optimize-autoloader \
     --classmap-authoritative \
