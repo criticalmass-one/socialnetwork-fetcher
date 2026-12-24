@@ -10,8 +10,8 @@ use Twig\TwigFunction;
 
 /**
  * public_out(group, url): rewrites an outbound public-page link to the signed
- * click-tracking redirect (/p/{slug}/go), so every click is counted. Non-http
- * URLs are returned unchanged.
+ * click-tracking redirect (/p/{slug}/go), so every click is counted. Paths on
+ * this site are returned unchanged, everything else that is not http(s) becomes "#".
  */
 class PublicOutboundExtension extends AbstractExtension
 {
@@ -32,7 +32,7 @@ class PublicOutboundExtension extends AbstractExtension
     {
         $url = (string) $url;
         if (!str_starts_with($url, 'http://') && !str_starts_with($url, 'https://')) {
-            return $url;
+            return $url === '' || preg_match('~^/(?![/\\\\])~', $url) === 1 ? $url : '#';
         }
 
         if ($group->getPublicSlug() === null) {

@@ -16,6 +16,7 @@ use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\Parameter;
 use App\Doctrine\Filter\IriOrIdFilter;
+use App\Http\WebAddress;
 use App\State\GroupItemsProvider;
 use App\State\ItemMediaDownloadProcessor;
 use App\State\ItemTranscriptionProcessor;
@@ -303,14 +304,15 @@ class Item
         return $this;
     }
 
+    /** Null for stored values that are not http(s) addresses. */
     public function getPermalink(): ?string
     {
-        return $this->permalink;
+        return WebAddress::normalize($this->permalink);
     }
 
     public function setPermalink(?string $permalink): self
     {
-        $this->permalink = $permalink;
+        $this->permalink = WebAddress::normalize($permalink);
 
         return $this;
     }
