@@ -1,0 +1,12 @@
+framework:
+    rate_limiter:
+        # Password attempts on a protected public group page, per visitor and group.
+        public_group_unlock:
+            policy: sliding_window
+            limit: 10
+            interval: '15 minutes'
+        # New Web Push subscriptions on public group pages, per visitor.
+        push_subscribe:
+            policy: sliding_window
+            limit: 20
+            interval: '1 hour'
