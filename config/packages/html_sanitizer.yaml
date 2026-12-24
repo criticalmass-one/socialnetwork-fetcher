@@ -6,5 +6,9 @@ framework:
                 allow_safe_elements: true
                 allowed_link_schemes: ['http', 'https', 'mailto']
                 allowed_media_schemes: ['http', 'https']
+                # Keep relative and protocol-relative addresses as delivered.
+                allow_relative_links: true
+                allow_relative_medias: true
                 # The default of 20,000 bytes would cut off long blog posts.
-                max_input_length: -1
+                # Keep in sync with ItemContentRenderer::MAX_HTML_BYTES.
+                max_input_length: 200000

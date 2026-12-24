@@ -47,6 +47,32 @@ class ItemContentRendererTest extends KernelTestCase
         self::assertStringEndsWith('<p>Ende</p>', $this->renderer()->renderText($this->item('homepage', $text)));
     }
 
+    public function testVeryLongHtmlTextIsCutOnACharacterBoundary(): void
+    {
+        $html = $this->renderer()->renderText($this->item('homepage', 'a<p>' . str_repeat('ä', 150_000) . '</p>'));
+
+        self::assertStringStartsWith('a<p>ä', $html);
+        self::assertStringEndsWith('ä</p>', $html);
+        self::assertLessThan(200_100, strlen($html));
+
+        // One byte further, so that the limit falls inside a character either here or above.
+        $html = $this->renderer()->renderText($this->item('homepage', 'ab<p>' . str_repeat('ä', 150_000) . '</p>'));
+
+        self::assertStringEndsWith('ä</p>', $html);
+    }
+
+    public function testRelativeAddressesAreKept(): void
+    {
+        $html = $this->renderer()->renderText($this->item(
+            'homepage',
+            '<img src="//cdn.example.org/bild.jpg" /><a href="/termine">Termine</a><a href="javascript:x()">x</a>',
+        ));
+
+        self::assertStringContainsString('src="//cdn.example.org/bild.jpg"', $html);
+        self::assertStringContainsString('<a href="/termine">Termine</a>', $html);
+        self::assertStringNotContainsString('javascript', $html);
+    }
+
     #[DataProvider('titles')]
     public function testTitle(string $network, string $text, ?string $title, string $expected): void
     {

@@ -14,6 +14,7 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
 class ItemContentRenderer
 {
     private const array HTML_NETWORKS = ['homepage', 'mastodon'];
+    private const int MAX_HTML_BYTES = 200_000;
     private const int TITLE_LENGTH = 80;
 
     public function __construct(
@@ -27,7 +28,9 @@ class ItemContentRenderer
         $text = $item->getText() ?? '';
 
         if ($this->isHtml($item)) {
-            return $this->sanitizer->sanitize($text);
+            // Cut on a character boundary: the sanitizer cuts by bytes and then
+            // drops the whole text if that leaves invalid UTF-8.
+            return $this->sanitizer->sanitize(mb_strcut($text, 0, self::MAX_HTML_BYTES, 'UTF-8'));
         }
 
         return nl2br(htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
