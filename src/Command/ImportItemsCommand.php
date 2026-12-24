@@ -223,14 +223,13 @@ class ImportItemsCommand extends Command
         return $item;
     }
 
+    /** Leaves hidden and deleted alone: on known items both flags belong to the admin. */
     private function updateItem(Item $item, array $data): void
     {
         $item->setPermalink($data['permalink'] ?? null);
         $item->setTitle($data['title'] ?? null);
         $item->setText($data['text']);
         $item->setDateTime((new \DateTimeImmutable())->setTimestamp((int) $data['date_time']));
-        $item->setHidden($data['hidden'] ?? false);
-        $item->setDeleted($data['deleted'] ?? false);
         $item->setRaw($data['raw'] ?? null);
     }
 }
