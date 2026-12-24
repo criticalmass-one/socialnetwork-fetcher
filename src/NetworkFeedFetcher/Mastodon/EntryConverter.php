@@ -24,7 +24,7 @@ class EntryConverter
             $text = $status->getContent();
             $dateTime = $status->getCreatedAt();
 
-            if ($uniqueId && $permalink && $text && $dateTime) {
+            if ($uniqueId && $permalink && $text && $dateTime && Item::isPlausibleDateTime($dateTime)) {
                 $feedItem
                     ->setUniqueIdentifier($uniqueId)
                     ->setPermalink($permalink)

@@ -17,7 +17,7 @@ class EntryConverter
     ) {
     }
 
-    public function convert(Profile $profile, EntryInterface $entry, bool $fetchSource = false): ?Item
+    public function convert(Profile $profile, EntryInterface $entry): ?Item
     {
         $feedItem = new Item();
         $feedItem->setProfileId($profile->getId());
@@ -29,17 +29,13 @@ class EntryConverter
             $text = $entry->getContent();
             $dateTime = $entry->getDateCreated();
 
-            if ($uniqueId && $permalink && $title && $text && $dateTime) {
+            if ($uniqueId && $permalink && $title && $text && $dateTime && Item::isPlausibleDateTime($dateTime)) {
                 $feedItem
                     ->setUniqueIdentifier($uniqueId)
                     ->setPermalink($permalink)
                     ->setTitle($title)
                     ->setText($text)
                     ->setDateTime($dateTime);
-
-                if ($fetchSource && $permalink) {
-                    $this->fetchPageSource($feedItem, $permalink);
-                }
 
                 return $feedItem;
             }
@@ -50,10 +46,10 @@ class EntryConverter
         return null;
     }
 
-    private function fetchPageSource(Item $item, string $permalink): void
+    public function fetchPageSource(Item $item): void
     {
         try {
-            $html = $this->httpFetcher->get($permalink, self::MAX_BYTES)->content;
+            $html = $this->httpFetcher->get($item->getPermalink(), self::MAX_BYTES)->content;
             $item->setRawSource($html);
 
             $dom = new \DOMDocument();
@@ -67,7 +63,7 @@ class EntryConverter
                     $articleHtml .= $dom->saveHTML($article);
                 }
 
-                $item->setSource($articleHtml);
+                $item->setParsedSource($articleHtml);
             }
         } catch (\Exception $e) {
             // Source fetching is best-effort, don't fail the entire item

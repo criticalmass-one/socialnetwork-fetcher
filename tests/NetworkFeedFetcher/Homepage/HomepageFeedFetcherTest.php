@@ -5,6 +5,7 @@ namespace App\Tests\NetworkFeedFetcher\Homepage;
 use App\FeedFetcher\FetchInfo;
 use App\Http\SafeHttpFetcher;
 use App\Http\UrlGuard;
+use App\Model\Item;
 use App\Model\Profile;
 use App\NetworkFeedFetcher\Homepage\EntryConverter;
 use App\NetworkFeedFetcher\Homepage\FeedReaderHttpClient;
@@ -92,6 +93,77 @@ class HomepageFeedFetcherTest extends TestCase
         $this->assertSame([], $this->createFetcher($httpClient)->fetch($profile, new FetchInfo()));
         $this->assertStringContainsString('non-routable network', (string) $profile->getLastFetchFailureError());
         $this->assertSame(1, $httpClient->getRequestsCount());
+    }
+
+    public function testKeepsOnlyTheNewestEntriesOfALongFeed(): void
+    {
+        $feed = $this->feed([
+            ['alt', 'Tue, 01 Dec 2026 18:00:00 +0000'],
+            ['neu', 'Fri, 04 Dec 2026 18:00:00 +0000'],
+            ['neu', 'Thu, 03 Dec 2026 18:00:00 +0000'],
+            ['mittel', 'Wed, 02 Dec 2026 18:00:00 +0000'],
+        ]);
+        $httpClient = new MockHttpClient([new MockResponse(self::HOMEPAGE), new MockResponse($feed)]);
+
+        $items = $this->createFetcher($httpClient)->fetch($this->createProfile(), (new FetchInfo())->setCount(2));
+
+        $this->assertSame(['neu', 'mittel'], array_map(static fn (Item $item): string => $item->getUniqueIdentifier(), $items));
+    }
+
+    public function testLongIdentifierIsShortenedTheSameWayEveryTime(): void
+    {
+        $long = str_repeat('ä', 256);
+        $feed = $this->feed([[$long, 'Fri, 04 Dec 2026 18:00:00 +0000'], [str_repeat('b', 255), 'Thu, 03 Dec 2026 18:00:00 +0000']]);
+        $httpClient = new MockHttpClient([new MockResponse(self::HOMEPAGE), new MockResponse($feed)]);
+
+        $items = $this->createFetcher($httpClient)->fetch($this->createProfile(), new FetchInfo());
+
+        $this->assertSame('sha256:' . hash('sha256', $long), $items[0]->getUniqueIdentifier());
+        $this->assertSame(str_repeat('b', 255), $items[1]->getUniqueIdentifier());
+    }
+
+    public function testSkipsEntriesWithAnImplausibleDate(): void
+    {
+        $feed = $this->feed([
+            ['zu alt', 'Mon, 01 Jan 0001 00:00:00 +0000'],
+            ['zu neu', 'Fri, 31 Dec 9999 23:59:59 +0000'],
+            ['gut', 'Fri, 04 Dec 2026 18:00:00 +0000'],
+        ]);
+        $httpClient = new MockHttpClient([new MockResponse(self::HOMEPAGE), new MockResponse($feed)]);
+
+        $items = $this->createFetcher($httpClient)->fetch($this->createProfile(), new FetchInfo());
+
+        $this->assertCount(1, $items);
+        $this->assertSame('gut', $items[0]->getUniqueIdentifier());
+    }
+
+    public function testLoadsThePageOnlyForKeptEntries(): void
+    {
+        $feed = $this->feed([['a', 'Fri, 04 Dec 2026 18:00:00 +0000'], ['b', 'Thu, 03 Dec 2026 18:00:00 +0000']], 'https://8.8.8.8/tour');
+        $httpClient = new MockHttpClient([
+            new MockResponse(self::HOMEPAGE),
+            new MockResponse($feed),
+            new MockResponse('<html><body><article>Bericht</article></body></html>'),
+        ]);
+
+        $items = $this->createFetcher($httpClient)->fetch($this->createProfile()->setFetchSource(true), (new FetchInfo())->setCount(1));
+
+        $this->assertCount(1, $items);
+        $this->assertSame('<article>Bericht</article>', $items[0]->getParsedSource());
+        $this->assertSame(3, $httpClient->getRequestsCount());
+    }
+
+    /** @param list<array{string, string}> $entries guid and date */
+    private function feed(array $entries, string $link = 'https://example.com/tour'): string
+    {
+        $items = '';
+
+        foreach ($entries as [$guid, $date]) {
+            $items .= sprintf('<item><title>Tour</title><link>%s</link><guid>%s</guid><description>Text</description><pubDate>%s</pubDate></item>', $link, $guid, $date);
+        }
+
+        return '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Blog</title><link>https://example.com</link>'
+            .'<description>Posts</description>'.$items.'</channel></rss>';
     }
 
     private function createFetcher(MockHttpClient $httpClient): HomepageFeedFetcher
