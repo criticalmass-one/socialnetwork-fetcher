@@ -73,6 +73,8 @@ security:
         - { path: ^/login, roles: PUBLIC_ACCESS }
         # Public per-group feed pages are reachable without authentication.
         - { path: ^/p/, roles: PUBLIC_ACCESS }
+        # Stored photos and videos: MediaController checks the signature.
+        - { path: ^/media/, roles: PUBLIC_ACCESS }
         # Browser media-upload endpoint: authenticated by its own bearer token in
         # the controller, so it is opened here (the admin catch-all would 302 it).
         - { path: ^/media-upload, roles: PUBLIC_ACCESS }

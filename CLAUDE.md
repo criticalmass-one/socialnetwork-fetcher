@@ -44,6 +44,8 @@ php bin/console app:download-media --retry-failed     # retry previously failed 
 php bin/console app:download-media --photos-only      # only photos
 php bin/console app:download-media --videos-only      # only videos
 
+php bin/console app:media:relocate                    # move media from public/media (old place) to var/media
+
 php bin/console app:transcribe                        # transcribe videos for all profiles with transcribeVideos enabled
 php bin/console app:transcribe --profile-id=42        # transcribe a specific profile's videos
 php bin/console app:transcribe --item-id=99           # transcribe a single item's video
@@ -125,7 +127,9 @@ Everything on that path goes through `src/Http/`:
 
 ### Media Download System
 
-Profiles can opt into automatic photo/video downloads via `savePhotos` and `saveVideos` flags. Media is stored via Flysystem (local adapter at `public/media/`).
+Profiles can opt into automatic photo/video downloads via `savePhotos` and `saveVideos` flags. Media is stored via Flysystem (local adapter at `var/media/` — data, never clear it).
+
+- **Delivery**: `MediaController` (`/media/…`) checks a signature from `MediaUrlGenerator` plus the visibility of item and profile. `permanentUrl()` for API and RSS (consumers store them), `temporaryUrl()` for public pages. Never build `/media/` addresses by hand outside the admin UI. Unsigned addresses work for items imported before `MEDIA_UNSIGNED_BEFORE`. `app:media:relocate` moves files from the old place `public/media`; `MediaFileLocator` reads both.
 
 - **`MediaUrlExtractor`** — extracts photo URLs from `raw` JSON (RSS.app `description_html` img tags, RSS.app `thumbnail` fallback, Bluesky `post.embed` images, Mastodon `media_attachments[]`). Supports multiple photos per item. Video URL is the item's `permalink` — for Mastodon/Bluesky only when the raw payload actually contains a video attachment/embed (posts without video are skipped instead of failing in yt-dlp); all other networks are probed blindly.
 - **`PhotoDownloader`** — downloads images via HttpClient, stores as `{profileId}/{itemId}/photo_{index}.{ext}` in Flysystem

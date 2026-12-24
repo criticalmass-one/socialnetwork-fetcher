@@ -2,6 +2,7 @@
 
 namespace App\Transcription;
 
+use App\Media\MediaFileLocator;
 use Symfony\Component\Process\Process;
 
 /**
@@ -14,6 +15,7 @@ use Symfony\Component\Process\Process;
 class WhisperTranscriber
 {
     public function __construct(
+        private readonly MediaFileLocator $fileLocator,
         private readonly string $mediaDirectory,
         private readonly string $whisperCliPath = 'whisper-cli',
         private readonly string $whisperModelPath = '',
@@ -28,9 +30,9 @@ class WhisperTranscriber
      */
     public function transcribe(string $videoRelativePath, int $profileId, int $itemId): string
     {
-        $videoPath = sprintf('%s/%s', $this->mediaDirectory, $videoRelativePath);
+        $videoPath = $this->fileLocator->find($videoRelativePath);
 
-        if (!is_file($videoPath)) {
+        if ($videoPath === null) {
             throw new \RuntimeException(sprintf('Video file not found: %s', $videoRelativePath));
         }
 

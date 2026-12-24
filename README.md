@@ -230,12 +230,28 @@ php bin/console app:download-media --photos-only      # only photos
 php bin/console app:download-media --videos-only      # only videos (requires yt-dlp)
 ```
 
-Media files are stored in `public/media/{profileId}/{itemId}/`. Profiles must have `savePhotos` and/or `saveVideos` enabled (toggle in Web UI or API). When enabled, media is also downloaded automatically after each feed fetch.
+Media files are stored in `var/media/{profileId}/{itemId}/`, outside the web root; this is data, not a cache. They are delivered under signed addresses (see [Media addresses](#media-addresses)). Profiles must have `savePhotos` and/or `saveVideos` enabled (toggle in Web UI or API). When enabled, media is also downloaded automatically after each feed fetch.
 
 Downloads can also be triggered through the REST API (see below): the trigger endpoints mark items `mediaStatus=pending` and return immediately, and the actual (slow) download is performed out-of-band by `app:download-media --pending`. Schedule that command on a cron, e.g.:
 
 ```
 */5 * * * * cd /path/to/app && bin/cron-run flock -n -E 0 var/lock/download-media.lock php bin/console app:download-media --pending
+```
+
+#### Media addresses
+
+`MediaController` delivers a file only under a signed address and only while neither the item nor its profile is hidden or deleted; admins see everything. The API and the RSS feeds hand out permanent addresses, because page caches and feed readers keep them. The public group pages hand out addresses that end after one to two days. Changing `APP_SECRET` invalidates all of them.
+
+Addresses without a signature, as handed out by earlier versions, keep working for items imported before `MEDIA_UNSIGNED_BEFORE` (`now` = all, empty = none).
+
+Moving existing files out of `public/media` (no downtime, can be repeated; `public` and `var` must be on the same file system):
+
+```bash
+# 1. deploy this version; until step 3 the web server keeps delivering public/media
+# 2. in .env.local: MEDIA_UNSIGNED_BEFORE="<time of the deployment, YYYY-MM-DD HH:MM:SS>"
+php bin/console app:media:relocate --dry-run
+php bin/console app:media:relocate           # 3.
+php bin/console app:media:relocate --back    # only before returning to an earlier version
 ```
 
 ### Video transcription
