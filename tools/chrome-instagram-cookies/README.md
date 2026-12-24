@@ -14,6 +14,9 @@ Instagram-Medien herunterladen.
 4. Auf das Extension-Icon → **Einstellungen…** → **API-Token** (der feeds-Bearer-Token, gleich wie im WP-Instagram-Block) eintragen, speichern. Das Token bleibt lokal auf diesem Gerät, die Zieladresse steht fest in `settings.js`.
 5. Der Name dieses Clients muss auf dem Server in `YT_DLP_COOKIES_CLIENT` stehen, sonst antwortet der Endpoint mit 403.
 
+**Update von 1.0.0:** Das erste Gerät übernimmt das Token aus dem synchronisierten Speicher und entfernt es dort.
+Token vor dem Update sichern und auf jedem weiteren Gerät neu eintragen.
+
 ## Benutzung
 1. In **diesem** Chrome bei `instagram.com` mit dem gewünschten Account **einloggen**.
 2. Extension-Icon anklicken → **„Cookies an feeds senden"**.
