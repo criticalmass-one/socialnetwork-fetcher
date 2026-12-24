@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "Feed Media Uploader",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Lädt Video/Fotos eines offenen Instagram-Posts in die Social-Network-Fetcher-App (die der Server selbst nicht laden kann).",
     "permissions": ["scripting", "storage", "activeTab", "notifications"],
     "host_permissions": [

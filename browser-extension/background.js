@@ -4,6 +4,8 @@
  * endpoint. Runs in the service worker so it survives the popup closing.
  */
 
+importScripts('settings.js');
+
 const IG_APP_ID = '936619743392459';
 const SC_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
@@ -49,14 +51,6 @@ async function fetchViaApi(shortcode) {
     return item ? mediaFromItem(item) : {};
 }
 
-async function getSettings() {
-    const { appUrl, token } = await chrome.storage.sync.get(['appUrl', 'token']);
-    return {
-        appUrl: (appUrl || 'https://feeds.maltehuebner.dev').replace(/\/+$/, ''),
-        token: token || '',
-    };
-}
-
 async function fetchAsFile(url, fallbackName) {
     const res = await fetch(url, { credentials: 'include' });
     if (!res.ok) {
@@ -69,7 +63,7 @@ async function fetchAsFile(url, fallbackName) {
 }
 
 async function upload({ permalink, shortcode, videoUrl, imageUrl, text, dateTime, author }) {
-    const { appUrl, token } = await getSettings();
+    const token = await loadToken();
     if (!token) {
         throw new Error('Kein Token gesetzt — bitte in den Optionen konfigurieren.');
     }
@@ -102,7 +96,7 @@ async function upload({ permalink, shortcode, videoUrl, imageUrl, text, dateTime
         form.append('photos[]', await fetchAsFile(imageUrl, 'photo.jpg'));
     }
 
-    const res = await fetch(`${appUrl}/media-upload`, {
+    const res = await fetch(`${APP_URL}/media-upload`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: form,

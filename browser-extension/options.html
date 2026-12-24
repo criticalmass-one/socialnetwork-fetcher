@@ -14,16 +14,13 @@
 <body>
     <h1>Feed Media Uploader — Einstellungen</h1>
 
-    <label for="appUrl">App-URL</label>
-    <input id="appUrl" type="url" placeholder="https://feeds.maltehuebner.dev">
-    <div class="hint">Basis-URL der App (ohne /media-upload).</div>
-
     <label for="token">Upload-Token</label>
     <input id="token" type="password" placeholder="MEDIA_UPLOAD_TOKEN">
     <div class="hint">Der auf dem Server gesetzte MEDIA_UPLOAD_TOKEN.</div>
 
     <button id="save">Speichern</button><span id="saved" hidden>Gespeichert ✓</span>
 
+    <script src="settings.js"></script>
     <script src="options.js"></script>
 </body>
 </html>
