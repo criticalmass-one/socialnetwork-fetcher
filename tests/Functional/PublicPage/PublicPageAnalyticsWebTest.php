@@ -7,6 +7,7 @@ use App\Entity\Group;
 use App\Entity\Profile;
 use App\Entity\PublicPageEvent;
 use App\PublicPage\OutboundLinkSigner;
+use App\PublicPage\PublicPageAnalytics;
 use App\Tests\Functional\AbstractWebTestCase;
 
 class PublicPageAnalyticsWebTest extends AbstractWebTestCase
@@ -31,6 +32,51 @@ class PublicPageAnalyticsWebTest extends AbstractWebTestCase
 
         self::assertResponseRedirects($target);
         self::assertSame(1, $this->countEvents($group, PublicPageEvent::TYPE_CLICK));
+    }
+
+    public function testEventsOfADayShareOneRowPerLink(): void
+    {
+        $group = $this->makePublicGroup('statsday01');
+        $signer = static::getContainer()->get(OutboundLinkSigner::class);
+
+        for ($i = 0; $i < 3; ++$i) {
+            $this->client->request('GET', '/p/statsday01');
+        }
+        // The two links differ only by case, as Instagram's post codes may.
+        foreach (['https://example.com/p/Abc', 'https://example.com/p/Abc', 'https://example.com/p/aBC'] as $target) {
+            $this->client->request('GET', '/p/statsday01/go?' . http_build_query(['u' => $target, 's' => $signer->sign($target)]));
+        }
+
+        self::assertSame(1, $this->countEvents($group, PublicPageEvent::TYPE_VIEW));
+        self::assertSame(2, $this->countEvents($group, PublicPageEvent::TYPE_CLICK));
+
+        $group = $this->entityManager()->getRepository(Group::class)->find($group->getId());
+        self::assertSame([
+            'views' => 3,
+            'clicks' => 3,
+            'views7' => 3,
+            'views30' => 3,
+            'topLinks' => [
+                ['url' => 'https://example.com/p/Abc', 'count' => 2],
+                ['url' => 'https://example.com/p/aBC', 'count' => 1],
+            ],
+        ], static::getContainer()->get(PublicPageAnalytics::class)->summary($group));
+    }
+
+    public function testOlderRowsKeepCountingAsOneEvent(): void
+    {
+        $group = $this->makePublicGroup('statsold01');
+        $em = $this->entityManager();
+        foreach (['-10 days', '-2 days', '-2 days'] as $time) {
+            $em->persist((new PublicPageEvent())->setGroup($group)->setType(PublicPageEvent::TYPE_VIEW)->setOccurredAt(new \DateTimeImmutable($time)));
+        }
+        $em->flush();
+
+        $this->client->request('GET', '/p/statsold01');
+
+        $group = $this->entityManager()->getRepository(Group::class)->find($group->getId());
+        $summary = static::getContainer()->get(PublicPageAnalytics::class)->summary($group);
+        self::assertSame([4, 3, 4], [$summary['views'], $summary['views7'], $summary['views30']]);
     }
 
     public function testInvalidSignatureDoesNotOpenRedirectAndIsNotCounted(): void
