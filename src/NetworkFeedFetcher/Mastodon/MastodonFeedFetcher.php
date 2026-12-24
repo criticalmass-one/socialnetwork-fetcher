@@ -42,7 +42,8 @@ class MastodonFeedFetcher extends AbstractNetworkFeedFetcher
             $timeline = $this->serializer->deserialize($response, sprintf('%s[]', Status::class), 'json');
             $rawEntries = json_decode($response, true) ?: [];
 
-            return $this->convertTimeline($profile, $timeline, $rawEntries);
+            // The instance decides itself how many entries it sends, whatever limit was asked for.
+            return $this->convertTimeline($profile, array_slice($timeline, 0, $fetchInfo->getCount(), true), $rawEntries);
         } catch (\Exception $exception) {
             $this->markAsFailed($profile, sprintf('Failed to fetch social network profile %d: %s', $profile->getId(), $exception->getMessage()));
 
@@ -78,10 +79,10 @@ class MastodonFeedFetcher extends AbstractNetworkFeedFetcher
             $feedItem = EntryConverter::convert($profile, $status, is_array($rawEntry) ? $rawEntry : null);
 
             if ($feedItem) {
-                $feedItemList[] = $feedItem;
+                $feedItemList[$feedItem->getUniqueIdentifier()] ??= $feedItem;
             }
         }
 
-        return $feedItemList;
+        return array_values($feedItemList);
     }
 }
