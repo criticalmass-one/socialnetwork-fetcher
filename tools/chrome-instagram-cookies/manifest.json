@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Instagram Cookies → feeds.maltehuebner.dev",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Liest die Instagram-Session-Cookies aus dem Browser und lädt sie als yt-dlp cookies.txt direkt in die feeds-App hoch.",
   "permissions": ["cookies", "storage"],
   "host_permissions": [

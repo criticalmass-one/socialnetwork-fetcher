@@ -7,16 +7,19 @@ use App\Entity\Item;
 use App\Entity\Profile;
 use App\Entity\PushSubscription;
 use App\Push\PushEndpointPolicy;
+use App\Push\PushKeyPolicy;
 use App\Repository\GroupRepository;
 use App\Repository\ItemRepository;
 use App\Repository\PushSubscriptionRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\UrlHelper;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -33,6 +36,8 @@ class PublicGroupController extends AbstractController
 {
     private const ITEMS_PER_PAGE = 20;
     private const MEDIA_PATH_PREFIX = '/media/';
+    private const MAX_PUSH_SUBSCRIPTIONS = 500;
+    private const MAX_PUSH_ENDPOINT_LENGTH = 500;
 
     public function __construct(
         private readonly GroupRepository $groupRepository,
@@ -43,6 +48,8 @@ class PublicGroupController extends AbstractController
         private readonly \App\PublicPage\PublicPageAnalytics $analytics,
         private readonly \App\PublicPage\OutboundLinkSigner $outboundLinkSigner,
         private readonly string $vapidPublicKey,
+        private readonly RateLimiterFactoryInterface $publicGroupUnlockLimiter,
+        private readonly RateLimiterFactoryInterface $pushSubscribeLimiter,
     ) {
     }
 
@@ -55,7 +62,7 @@ class PublicGroupController extends AbstractController
         if ($this->isLocked($group, $request)) {
             return $this->render('public/password.html.twig', [
                 'group' => $group,
-                'error' => false,
+                'error' => null,
             ]);
         }
 
@@ -120,6 +127,10 @@ class PublicGroupController extends AbstractController
     {
         $group = $this->requirePublicGroup($slug);
 
+        if ($this->vapidPublicKey === '') {
+            throw new NotFoundHttpException('Web push is not configured.');
+        }
+
         if ($this->isLocked($group, $request)) {
             return new JsonResponse(['error' => 'locked'], Response::HTTP_FORBIDDEN);
         }
@@ -129,12 +140,25 @@ class PublicGroupController extends AbstractController
         $p256dh = is_array($data) ? ($data['keys']['p256dh'] ?? null) : null;
         $auth = is_array($data) ? ($data['keys']['auth'] ?? null) : null;
 
-        if (!is_string($endpoint) || !is_string($p256dh) || !is_string($auth) || !PushEndpointPolicy::isAllowed($endpoint)) {
+        if (!is_string($endpoint) || !is_string($p256dh) || !is_string($auth)
+            || strlen($endpoint) > self::MAX_PUSH_ENDPOINT_LENGTH
+            || !PushEndpointPolicy::isAllowed($endpoint)
+            || !PushKeyPolicy::isValid($p256dh, $auth)
+        ) {
             return new JsonResponse(['error' => 'invalid subscription'], Response::HTTP_BAD_REQUEST);
         }
 
-        $subscription = $this->pushSubscriptionRepository->findOneByGroupAndEndpoint($group, $endpoint)
-            ?? (new PushSubscription())->setGroup($group)->setEndpoint($endpoint)->setCreatedAt(new \DateTimeImmutable());
+        if (!$this->pushSubscribeLimiter->create($this->clientKey($request))->consume()->isAccepted()) {
+            return new JsonResponse(['error' => 'too many requests'], Response::HTTP_TOO_MANY_REQUESTS);
+        }
+
+        $subscription = $this->pushSubscriptionRepository->findOneByGroupAndEndpoint($group, $endpoint);
+
+        if ($subscription === null && $this->pushSubscriptionRepository->countByGroup($group) >= self::MAX_PUSH_SUBSCRIPTIONS) {
+            return new JsonResponse(['error' => 'subscription limit reached'], Response::HTTP_CONFLICT);
+        }
+
+        $subscription ??= (new PushSubscription())->setGroup($group)->setEndpoint($endpoint)->setCreatedAt(new \DateTimeImmutable());
 
         $subscription->setP256dh($p256dh)->setAuth($auth);
 
@@ -194,16 +218,25 @@ class PublicGroupController extends AbstractController
             return $this->redirectToRoute('app_public_group', ['slug' => $slug]);
         }
 
+        $limiter = $this->publicGroupUnlockLimiter->create($group->getId() . '-' . $this->clientKey($request));
+        if (!$limiter->consume()->isAccepted()) {
+            return $this->render('public/password.html.twig', [
+                'group' => $group,
+                'error' => 'Zu viele Versuche. Bitte später erneut versuchen.',
+            ], new Response(status: Response::HTTP_TOO_MANY_REQUESTS));
+        }
+
         $password = (string) $request->request->get('password', '');
         if ($group->verifyPublicPassword($password)) {
-            $request->getSession()->set($this->sessionKey($group), true);
+            $limiter->reset();
+            $request->getSession()->set($this->sessionKey($group), $this->passwordFingerprint($group));
 
             return $this->redirectToRoute('app_public_group', ['slug' => $slug]);
         }
 
         return $this->render('public/password.html.twig', [
             'group' => $group,
-            'error' => true,
+            'error' => 'Falsches Passwort.',
         ]);
     }
 
@@ -223,7 +256,19 @@ class PublicGroupController extends AbstractController
             return false;
         }
 
-        return $request->getSession()->get($this->sessionKey($group)) !== true;
+        return $request->getSession()->get($this->sessionKey($group)) !== $this->passwordFingerprint($group);
+    }
+
+    /** Ties an unlocked session to the current password: a new password locks the page again. */
+    private function passwordFingerprint(Group $group): string
+    {
+        return hash('sha256', (string) $group->getPublicPasswordHash());
+    }
+
+    /** Rate limiter key of a visitor; an IPv6 connection counts as its whole /64 network. */
+    private function clientKey(Request $request): string
+    {
+        return IpUtils::anonymize((string) $request->getClientIp(), 0, 8);
     }
 
     private function sessionKey(Group $group): string

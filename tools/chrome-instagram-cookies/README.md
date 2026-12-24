@@ -1,6 +1,6 @@
 # Instagram Cookies → feeds.maltehuebner.dev (Chrome-Extension)
 
-Liest die Instagram-Session-Cookies aus dem Browser (inkl. der httpOnly-Cookies
+Liest die für die Instagram-Sitzung nötigen Cookies aus dem Browser (`COOKIE_NAMES` in `popup.js`, inkl. der httpOnly-Cookies
 wie `sessionid`, die ein normales Script **nicht** lesen kann) und lädt sie als
 yt-dlp-`cookies.txt` (Netscape-Format) per `PUT /api/yt-dlp-cookies` in die
 feeds-App. Dort schreibt der `CookieController` sie nach `YT_DLP_COOKIES_FILE`
@@ -11,8 +11,11 @@ Instagram-Medien herunterladen.
 1. Chrome → `chrome://extensions/`
 2. Oben rechts **Entwicklermodus** aktivieren
 3. **„Entpackte Erweiterung laden"** → diesen Ordner (`tools/chrome-instagram-cookies/`) wählen
-4. Auf das Extension-Icon → **Einstellungen…** → Endpoint (Default passt) + **API-Token** (der feeds-Bearer-Token, gleich wie im WP-Instagram-Block) eintragen, speichern.
+4. Auf das Extension-Icon → **Einstellungen…** → **API-Token** (der feeds-Bearer-Token, gleich wie im WP-Instagram-Block) eintragen, speichern. Das Token bleibt lokal auf diesem Gerät, die Zieladresse steht fest in `settings.js`.
 5. Der Name dieses Clients muss auf dem Server in `YT_DLP_COOKIES_CLIENT` stehen, sonst antwortet der Endpoint mit 403.
+
+**Update von 1.0.0:** Das erste Gerät übernimmt das Token aus dem synchronisierten Speicher und entfernt es dort.
+Token vor dem Update sichern und auf jedem weiteren Gerät neu eintragen.
 
 ## Benutzung
 1. In **diesem** Chrome bei `instagram.com` mit dem gewünschten Account **einloggen**.

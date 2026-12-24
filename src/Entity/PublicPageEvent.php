@@ -6,9 +6,9 @@ use App\Repository\PublicPageEventRepository;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * A single tracked event on a group's public page: either a page view or a
- * click on an outbound link. One row per event with its timestamp, so
- * admin-only statistics can be aggregated over time.
+ * Tracked events on a group's public page: page views or clicks on an outbound
+ * link. One row per day (and link) with a counter, so admin-only statistics can
+ * be aggregated over time. Rows from before the counter stand for one event.
  */
 #[ORM\Table(name: 'public_page_event')]
 #[ORM\Index(name: 'idx_ppe_group_type_time', columns: ['group_id', 'type', 'occurred_at'])]
@@ -35,6 +35,9 @@ class PublicPageEvent
 
     #[ORM\Column(type: 'datetime_immutable')]
     private ?\DateTimeImmutable $occurredAt = null;
+
+    #[ORM\Column(type: 'integer', options: ['default' => 1])]
+    private int $hits = 1;
 
     public function getId(): ?int
     {
@@ -87,5 +90,10 @@ class PublicPageEvent
         $this->occurredAt = $occurredAt;
 
         return $this;
+    }
+
+    public function getHits(): int
+    {
+        return $this->hits;
     }
 }

@@ -2,7 +2,6 @@
 
 namespace App\Push;
 
-use App\Entity\PushSubscription;
 use Doctrine\ORM\EntityManagerInterface;
 use Minishlink\WebPush\Subscription;
 use Minishlink\WebPush\WebPush;
@@ -68,53 +67,49 @@ class WebPushSender implements WebPushSenderInterface
 
         $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        /** @var array<string, PushSubscription> $byEndpoint */
-        $byEndpoint = [];
-        $queued = 0;
+        $pruned = false;
 
+        // One by one: the library encrypts everything queued before it sends
+        // anything, so a single unusable key would hold back all the others.
         foreach ($subscriptions as $subscription) {
             if (!PushEndpointPolicy::isAllowed((string) $subscription->getEndpoint())) {
                 continue;
             }
 
-            $byEndpoint[$subscription->getEndpoint()] = $subscription;
+            try {
+                $report = $this->webPush->sendOneNotification(
+                    Subscription::create([
+                        'endpoint' => $subscription->getEndpoint(),
+                        'keys' => [
+                            'p256dh' => $subscription->getP256dh(),
+                            'auth' => $subscription->getAuth(),
+                        ],
+                        'contentEncoding' => 'aes128gcm',
+                    ]),
+                    $json,
+                );
+            } catch (\Throwable $e) {
+                $this->logger->warning('Web push subscription {id} skipped: {reason}', [
+                    'id' => $subscription->getId(),
+                    'reason' => $e->getMessage(),
+                ]);
 
-            $this->webPush->queueNotification(
-                Subscription::create([
-                    'endpoint' => $subscription->getEndpoint(),
-                    'keys' => [
-                        'p256dh' => $subscription->getP256dh(),
-                        'auth' => $subscription->getAuth(),
-                    ],
-                    'contentEncoding' => 'aes128gcm',
-                ]),
-                $json,
-            );
-            ++$queued;
-        }
+                continue;
+            }
 
-        if ($queued === 0) {
-            return;
-        }
-
-        $pruned = false;
-
-        foreach ($this->webPush->flush() as $report) {
             if ($report->isSuccess()) {
                 continue;
             }
 
-            $endpoint = $report->getEndpoint();
-
-            if ($report->isSubscriptionExpired() && isset($byEndpoint[$endpoint])) {
-                $this->entityManager->remove($byEndpoint[$endpoint]);
+            if ($report->isSubscriptionExpired()) {
+                $this->entityManager->remove($subscription);
                 $pruned = true;
 
                 continue;
             }
 
             $this->logger->warning('Web push delivery failed for {endpoint}: {reason}', [
-                'endpoint' => $endpoint,
+                'endpoint' => $report->getEndpoint(),
                 'reason' => $report->getReason(),
             ]);
         }

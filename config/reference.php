@@ -303,6 +303,30 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         unwrap_exceptions?: bool|Param, // Whether the application gets the exception of the failing handler instead of a HandlerFailedException when it dispatches a message. // Resolved at compile time // Default: false
  *     }>,
  * }
+ * @psalm-type HtmlSanitizerConfig = bool|array{
+ *     enabled?: bool|Param, // Resolved at compile time // Default: true
+ *     sanitizers?: array<array{ // Default: []
+ *         default_action?: "drop"|"block"|"allow"|Param, // Defines how the sanitizer must behave by default. // Resolved at compile time
+ *         allow_safe_elements?: bool|Param, // Allows "safe" elements and attributes. // Resolved at compile time // Default: false
+ *         allow_static_elements?: bool|Param, // Allows all static elements and attributes from the W3C Sanitizer API standard. // Resolved at compile time // Default: false
+ *         allow_elements?: array<mixed>,
+ *         block_elements?: Param|string|list<string|Param>,
+ *         drop_elements?: Param|string|list<string|Param>,
+ *         allow_attributes?: array<mixed>,
+ *         drop_attributes?: array<mixed>,
+ *         force_attributes?: array<array<string|Param>>,
+ *         force_https_urls?: bool|Param, // Transforms URLs using the HTTP scheme to use the HTTPS scheme instead. // Default: false
+ *         allowed_link_schemes?: Param|string|list<string|Param>,
+ *         allowed_link_hosts?: Param|null|string|list<string|Param>,
+ *         allow_relative_links?: bool|Param, // Allows relative URLs to be used in links href attributes. // Default: false
+ *         allowed_media_schemes?: Param|string|list<string|Param>,
+ *         allowed_media_hosts?: Param|null|string|list<string|Param>,
+ *         allow_relative_medias?: bool|Param, // Allows relative URLs to be used in media source attributes (img, audio, video, ...). // Default: false
+ *         with_attribute_sanitizers?: Param|string|list<string|Param>,
+ *         without_attribute_sanitizers?: Param|string|list<string|Param>,
+ *         max_input_length?: int|Param, // The maximum length allowed for the sanitized input. // Resolved at compile time // Default: 0
+ *     }>,
+ * }
  * @psalm-type TypeInfoConfig = bool|array{
  *     enabled?: bool|Param, // Resolved at compile time // Default: true
  *     aliases?: array<scalar|Param|null>,
@@ -584,7 +608,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     notifier?: mixed,
  *     rate_limiter?: RateLimiterConfig,
  *     uid?: UidConfig,
- *     html_sanitizer?: mixed,
+ *     html_sanitizer?: HtmlSanitizerConfig,
  *     webhook?: mixed,
  *     remote_event?: mixed,
  *     json_streamer?: mixed,
@@ -2004,6 +2028,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     web_link?: WebLinkConfig,
  *     lock?: LockConfig,
  *     messenger?: MessengerConfig,
+ *     html_sanitizer?: HtmlSanitizerConfig,
  *     type_info?: TypeInfoConfig,
  *     property_access?: PropertyAccessConfig,
  *     property_info?: PropertyInfoConfig,
@@ -2033,6 +2058,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         web_link?: WebLinkConfig,
  *         lock?: LockConfig,
  *         messenger?: MessengerConfig,
+ *         html_sanitizer?: HtmlSanitizerConfig,
  *         type_info?: TypeInfoConfig,
  *         property_access?: PropertyAccessConfig,
  *         property_info?: PropertyInfoConfig,
@@ -2064,6 +2090,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         web_link?: WebLinkConfig,
  *         lock?: LockConfig,
  *         messenger?: MessengerConfig,
+ *         html_sanitizer?: HtmlSanitizerConfig,
  *         type_info?: TypeInfoConfig,
  *         property_access?: PropertyAccessConfig,
  *         property_info?: PropertyInfoConfig,
@@ -2094,6 +2121,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         web_link?: WebLinkConfig,
  *         lock?: LockConfig,
  *         messenger?: MessengerConfig,
+ *         html_sanitizer?: HtmlSanitizerConfig,
  *         type_info?: TypeInfoConfig,
  *         property_access?: PropertyAccessConfig,
  *         property_info?: PropertyInfoConfig,

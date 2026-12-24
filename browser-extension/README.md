@@ -24,9 +24,14 @@ Danach `bin/console cache:clear --env=prod`. Leerer Token = Endpunkt deaktiviert
 2. **Entwicklermodus** oben rechts aktivieren.
 3. **Entpackte Erweiterung laden** → diesen `browser-extension/`-Ordner wählen.
 4. Auf das Erweiterungs-Icon → **Optionen** (bzw. Rechtsklick → Optionen):
-   - **App-URL**: `https://feeds.maltehuebner.dev`
    - **Upload-Token**: derselbe Wert wie `MEDIA_UPLOAD_TOKEN` auf dem Server.
-   - Speichern.
+   - Speichern. Das Token bleibt lokal auf diesem Gerät (`chrome.storage.local`).
+
+**Update von 1.0.0:** Das erste Gerät übernimmt das Token aus dem synchronisierten Speicher und entfernt es dort.
+Token vor dem Update sichern und auf jedem weiteren Gerät neu eintragen.
+
+Die Zieladresse steht fest in `settings.js` (`APP_URL`). Für eine andere Instanz dort und
+unter `host_permissions` im `manifest.json` anpassen.
 
 ## Nutzung
 

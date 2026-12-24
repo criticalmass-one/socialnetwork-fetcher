@@ -1,4 +1,5 @@
-const DEFAULT_ENDPOINT = 'https://feeds.maltehuebner.dev/api/yt-dlp-cookies';
+// Nur diese Cookies braucht yt-dlp für eine angemeldete Instagram-Sitzung.
+const COOKIE_NAMES = ['sessionid', 'csrftoken', 'ds_user_id', 'mid', 'ig_did', 'rur', 'datr'];
 
 const statusEl = document.getElementById('status');
 const sendBtn = document.getElementById('send');
@@ -24,9 +25,9 @@ function toNetscapeLine(c) {
 }
 
 async function buildCookiesTxt() {
-  // Alle instagram.com-Cookies (inkl. Subdomains).
-  const cookies = await chrome.cookies.getAll({ domain: 'instagram.com' });
-  if (!cookies || cookies.length === 0) {
+  const cookies = (await chrome.cookies.getAll({ domain: 'instagram.com' }))
+    .filter((c) => COOKIE_NAMES.includes(c.name));
+  if (cookies.length === 0) {
     throw new Error('Keine Instagram-Cookies gefunden. Bist du in diesem Browser bei instagram.com eingeloggt?');
   }
   const hasSession = cookies.some((c) => c.name === 'sessionid' && c.value);
@@ -39,9 +40,7 @@ sendBtn.addEventListener('click', async () => {
   sendBtn.disabled = true;
   setStatus('Lese Cookies …');
   try {
-    const cfg = await chrome.storage.sync.get(['endpoint', 'token']);
-    const endpoint = (cfg.endpoint || DEFAULT_ENDPOINT).trim();
-    const token = (cfg.token || '').trim();
+    const token = await loadToken();
     if (!token) {
       setStatus('Kein API-Token gesetzt. Bitte unter „Einstellungen…" hinterlegen.', 'err');
       return;
@@ -54,7 +53,7 @@ sendBtn.addEventListener('click', async () => {
       setStatus(`Sende ${count} Cookies …`);
     }
 
-    const res = await fetch(endpoint, {
+    const res = await fetch(ENDPOINT, {
       method: 'PUT',
       headers: {
         'Authorization': 'Bearer ' + token,
