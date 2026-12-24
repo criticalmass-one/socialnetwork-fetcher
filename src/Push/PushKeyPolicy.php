@@ -20,6 +20,11 @@ final class PushKeyPolicy
 
     private static function decode(string $value): ?string
     {
+        // base64_decode() skips whitespace even in strict mode.
+        if (preg_match('~\A[A-Za-z0-9+/_-]+={0,2}\z~', $value) !== 1) {
+            return null;
+        }
+
         $decoded = base64_decode(strtr($value, '-_', '+/'), true);
 
         return $decoded === false ? null : $decoded;

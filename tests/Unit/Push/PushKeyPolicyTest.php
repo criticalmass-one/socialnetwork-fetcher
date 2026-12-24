@@ -27,6 +27,8 @@ class PushKeyPolicyTest extends TestCase
         yield 'public key too short' => [false, 'AAAA', $encode($auth)];
         yield 'auth too short' => [false, $encode($publicKey), 'AAAA'];
         yield 'not base64' => [false, '!!!', '!!!'];
+        yield 'public key with whitespace' => [false, $encode($publicKey) . str_repeat(' ', 300), $encode($auth)];
+        yield 'auth with line break' => [false, $encode($publicKey), $encode($auth) . "\n"];
         yield 'empty' => [false, '', ''];
     }
 }
