@@ -2,17 +2,19 @@
 
 namespace App\MediaDownloader;
 
-use Symfony\Component\Process\Exception\ProcessTimedOutException;
-use Symfony\Component\Process\Process;
+use Symfony\Component\Filesystem\Filesystem;
 
 class YtDlpPhotoDownloader
 {
     private const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'];
 
+    /** An Instagram carousel has at most 20 pictures. */
+    private const int MAX_PHOTOS = 20;
+
     public function __construct(
         private readonly YtDlpUrlPolicy $urlPolicy,
+        private readonly YtDlpRunner $ytDlpRunner,
         private readonly string $mediaDirectory,
-        private readonly string $ytDlpCookiesFile = '',
         private readonly float $timeout = 120,
     ) {
     }
@@ -25,68 +27,40 @@ class YtDlpPhotoDownloader
         // The URL is an item permalink, i.e. third-party data. The policy also
         // insists on a real http(s) URL, so it can never be read as a yt-dlp
         // option (--exec …).
-        $urlArguments = $this->urlPolicy->arguments($url);
-
-        $outputDir = sprintf('%s/%d/%d', $this->mediaDirectory, $profileId, $itemId);
-
-        if (!is_dir($outputDir)) {
-            mkdir($outputDir, 0755, true);
-        }
-
-        $outputTemplate = sprintf('%s/photo_%%(autonumber)s.%%(ext)s', $outputDir);
-
-        $process = new Process([
-            'yt-dlp',
-            '--no-playlist',
-            ...$this->cookieArgs(),
-            ...$urlArguments,
+        $arguments = [
+            ...$this->urlPolicy->arguments($url),
+            '--playlist-items', '1:' . self::MAX_PHOTOS,
             '--write-thumbnail',
             '--skip-download',
             '--convert-thumbnails', 'jpg',
-            '-o', $outputTemplate,
-            '--',
-            $url,
-        ]);
+            '-o', 'photo_%(autonumber)s.%(ext)s',
+        ];
 
-        $process->setTimeout($this->timeout);
+        return $this->ytDlpRunner->run($arguments, $url, $this->timeout, function (string $directory) use ($profileId, $itemId): array {
+            $files = $this->collectImageFiles($directory);
+            sort($files);
 
-        try {
-            $process->run();
-        } catch (ProcessTimedOutException) {
-            throw new YtDlpException('yt-dlp timed out', $process->getErrorOutput() ?: $process->getOutput());
-        }
+            $filesystem = new Filesystem();
+            $paths = [];
 
-        if (!$process->isSuccessful()) {
-            throw new YtDlpException(
-                sprintf('yt-dlp failed (exit code %d)', $process->getExitCode()),
-                $process->getErrorOutput() ?: $process->getOutput(),
-            );
-        }
+            foreach ($files as $file) {
+                $path = sprintf('%d/%d/%s', $profileId, $itemId, basename($file));
+                $filesystem->mkdir(dirname($this->mediaDirectory . '/' . $path), 0755);
+                $filesystem->rename($file, $this->mediaDirectory . '/' . $path, true);
+                $paths[] = $path;
+            }
 
-        $files = $this->collectImageFiles($outputDir);
-
-        if (empty($files)) {
-            return [];
-        }
-
-        sort($files);
-
-        $paths = [];
-
-        foreach ($files as $file) {
-            $paths[] = ltrim(str_replace($this->mediaDirectory, '', $file), '/');
-        }
-
-        return $paths;
+            return $paths;
+        });
     }
 
     /** @return list<string> */
-    private function collectImageFiles(string $outputDir): array
+    private function collectImageFiles(string $directory): array
     {
         // yt-dlp may write sidecar files (.info.json, .description, .live_chat.json, …).
         // Only return real image files, and skip zero-byte writes that occasionally
         // happen when a thumbnail extraction partially fails.
-        $found = glob(sprintf('%s/photo_*.*', $outputDir)) ?: [];
+        $found = glob(sprintf('%s/photo_*.*', $directory)) ?: [];
 
         $images = [];
         foreach ($found as $path) {
@@ -94,7 +68,7 @@ class YtDlpPhotoDownloader
             if (!in_array($extension, self::IMAGE_EXTENSIONS, true)) {
                 continue;
             }
-            if (!is_file($path) || filesize($path) === 0) {
+            if (!is_file($path) || filesize($path) === 0 || filesize($path) > PhotoDownloader::MAX_BYTES) {
                 continue;
             }
             $images[] = $path;
@@ -103,34 +77,8 @@ class YtDlpPhotoDownloader
         return $images;
     }
 
-    /**
-     * yt-dlp cookie arguments for sites that require a login (e.g. Instagram).
-     * Only applied when a non-empty cookies file is configured and present.
-     *
-     * @return list<string>
-     */
-    private function cookieArgs(): array
-    {
-        $file = $this->ytDlpCookiesFile;
-
-        if ($file !== '' && is_file($file) && filesize($file) > 0) {
-            return ['--cookies', $file];
-        }
-
-        return [];
-    }
-
     public function isAvailable(): bool
     {
-        $process = new Process(['yt-dlp', '--version']);
-        $process->setTimeout(5);
-
-        try {
-            $process->run();
-
-            return $process->isSuccessful();
-        } catch (\Exception) {
-            return false;
-        }
+        return $this->ytDlpRunner->isAvailable();
     }
 }

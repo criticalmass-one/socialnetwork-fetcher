@@ -9,7 +9,7 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 class PhotoDownloader
 {
     /** Photos, not disk images. */
-    private const MAX_BYTES = 32 * 1024 * 1024;
+    public const int MAX_BYTES = 32 * 1024 * 1024;
 
     public function __construct(
         private readonly SafeHttpFetcher $httpFetcher,
