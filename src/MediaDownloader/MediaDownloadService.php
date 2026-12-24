@@ -78,7 +78,7 @@ class MediaDownloadService
             } catch (\Throwable $e) {
                 $this->logger->error('Video download failed for item {itemId}: {message}', [
                     'itemId' => $item->getId(),
-                    'message' => $e instanceof YtDlpException ? $e->getMessage() . ': ' . $e->output : $e->getMessage(),
+                    'message' => $this->logMessage($e),
                     'exception' => $e,
                 ]);
                 $errors[] = 'Video: ' . $e->getMessage();
@@ -107,6 +107,11 @@ class MediaDownloadService
         }
 
         $this->entityManager->flush();
+    }
+
+    private function logMessage(\Throwable $e): string
+    {
+        return $e instanceof YtDlpException ? $e->getMessage() . ': ' . $e->output : $e->getMessage();
     }
 
     /** @param list<string> $errors */
@@ -148,7 +153,7 @@ class MediaDownloadService
                 // raw-Daten-Fallback (description_html / thumbnail) ausweichen.
                 $this->logger->warning('yt-dlp photo extraction failed for item {itemId}, falling back to raw media URLs: {message}', [
                     'itemId' => $item->getId(),
-                    'message' => $e->getMessage(),
+                    'message' => $this->logMessage($e),
                 ]);
             }
         }

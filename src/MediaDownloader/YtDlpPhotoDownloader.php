@@ -2,6 +2,7 @@
 
 namespace App\MediaDownloader;
 
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 class YtDlpPhotoDownloader
@@ -12,6 +13,7 @@ class YtDlpPhotoDownloader
         private readonly YtDlpUrlPolicy $urlPolicy,
         private readonly string $mediaDirectory,
         private readonly string $ytDlpCookiesFile = '',
+        private readonly float $timeout = 120,
     ) {
     }
 
@@ -46,11 +48,19 @@ class YtDlpPhotoDownloader
             $url,
         ]);
 
-        $process->setTimeout(120);
-        $process->run();
+        $process->setTimeout($this->timeout);
+
+        try {
+            $process->run();
+        } catch (ProcessTimedOutException) {
+            throw new YtDlpException('yt-dlp timed out', $process->getErrorOutput() ?: $process->getOutput());
+        }
 
         if (!$process->isSuccessful()) {
-            throw new \RuntimeException(sprintf('yt-dlp photo extraction failed: %s', $process->getErrorOutput() ?: $process->getOutput()));
+            throw new YtDlpException(
+                sprintf('yt-dlp failed (exit code %d)', $process->getExitCode()),
+                $process->getErrorOutput() ?: $process->getOutput(),
+            );
         }
 
         $files = $this->collectImageFiles($outputDir);
