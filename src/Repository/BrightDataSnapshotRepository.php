@@ -19,4 +19,16 @@ class BrightDataSnapshotRepository extends ServiceEntityRepository
     {
         return $this->findBy(['status' => BrightDataSnapshot::OPEN_STATUSES], ['id' => 'ASC']);
     }
+
+    /** @return list<BrightDataSnapshot> collections whose profiles must not be requested */
+    public function findBlocking(): array
+    {
+        return $this->findBy(['status' => BrightDataSnapshot::BLOCKING_STATUSES], ['id' => 'ASC']);
+    }
+
+    /** @return list<BrightDataSnapshot> */
+    public function findNotStored(): array
+    {
+        return $this->findBy(['status' => BrightDataSnapshot::STATUS_NOT_STORED], ['id' => 'ASC']);
+    }
 }

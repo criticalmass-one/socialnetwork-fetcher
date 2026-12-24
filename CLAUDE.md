@@ -63,6 +63,8 @@ Command → FeedFetcher → ProfileFetcher (loads profiles)
                       → MediaDownloadService (downloads photos/videos if profile flags set)
 ```
 
+A failing profile never stops the run: `FeedFetcher` resets the EntityManager (Doctrine closes it after a database error), records the error on the profile and goes on. Only if that cannot be stored either, the run ends with an exception. Model items shorten identifiers over 255 characters to a hash, the direct API converters skip entries with an implausible date, and `HomepageFeedFetcher` keeps the newest `FetchInfo::getCount()` entries.
+
 After each fetch, `FeedFetcher` updates `lastFetchSuccessDateTime` / `lastFetchFailureDateTime` / `lastFetchFailureError` on the profile. Errors caught via exception or `markAsFailed()` (e.g. invalid identifier) are both persisted.
 
 ### Service Wiring
@@ -114,6 +116,11 @@ Everything on that path goes through `src/Http/`:
 - **yt-dlp** (`VideoDownloader`, `YtDlpPhotoDownloader`) — the permalink is
   checked with `assertFetchableUrl()` and passed after a `--` separator, so it
   can never be read as an option (`--exec …` would be remote code execution).
+  `YtDlpUrlPolicy` leaves the generic extractor on only for `cdninstagram.com` and
+  `fbcdn.net` (direct video files from ScrapeCreators/Bright Data need it) and
+  rejects redirect pages. `mediaError` gets a short message, the output goes to the log.
+- **`WebAddress`** — `Item::setPermalink()`/`getPermalink()` turn everything that is
+  not an http(s) address into null, `public_out()` turns it into `#`.
 - `framework.http_client.default_options` caps redirects at 5 for every client.
 
 ### Media Download System
@@ -161,7 +168,7 @@ RSS.app keeps deactivating Instagram feeds, so Instagram and Threads can be read
 `src/BrightData/`, switched by `Profile.fetchProvider = brightdata`. **New profiles default to it:** `DefaultFetchProvider` (via the `prePersist` listener `ProfileDefaultFetchProviderListener`, and on API reactivation) sets `brightdata` for Instagram, Threads, Facebook pages and TikTok when no provider was given — except links to single Facebook events or groups (`facebook.com/events/…`, `/groups/…`). Unlike the other providers it has **no NetworkFeedFetcher**: a collection takes minutes, so `app:brightdata:sync` (own cron) requests it in one run and imports it in a later one.
 
 - **`SnapshotRunner`** — `collect()` closes finished collections, `findDue()` picks profiles (`BRIGHTDATA_MIN_INTERVAL_HOURS`, or `FetchScheduler` when `fetchMode` is set), `request()` orders one collection per network. `FeedFetcher` filters these profiles out entirely; passing them through would write back stale fetch dates.
-- **`BrightDataSnapshot`** (table `bright_data_snapshot`) — stored *before* the request, so a crash or timeout never orders (and bills) twice. Open snapshots block their profiles; given up after 24 hours.
+- **`BrightDataSnapshot`** (table `bright_data_snapshot`) — stored *before* the request, so a crash or timeout never orders (and bills) twice. Open snapshots block their profiles; given up after 24 hours. A database error leaves the snapshot open too, reduced to the profiles that could not be stored (the records are paid for and loading them again is free); all others are imported in the same run. After 24 hours it becomes `not_stored` and keeps blocking those profiles, so nothing is ordered twice, until `app:brightdata:sync --retry-not-stored`.
 - **Cost guard**: billed per returned post, rows without posts are free. Start date = last success − 1 day (at most 90 days), 100 posts per profile, and the ids of posts we already have from that period go along as `posts_to_not_include` (`PostConverter::knownPostId()`: Instagram decodes the shortcode, so RSS.app items work too; Facebook reads `facebook.com/<post_id>` or `raw.id`; TikTok the number in `/video/<id>`). **Threads** rejects `posts_to_not_include` (and `url`/`num_of_posts`: it takes only `profile_url` and dates), so its overlap is billed — negligible at its volume. Excluded posts are not billed (tested 20.12.2026), so the interval (default 6 h) does not change the cost. A failed request counts as an attempt.
 - **`SnapshotImporter`** — `error_code` is `dead_page` for quiet, private and deleted accounts alike; only the message ("… for the specified period") marks a quiet one as success. `lastFetchSuccessDateTime` is the time of the request. Media is queued (`mediaStatus=pending`).
 - **`PostConverter`** — Instagram uses the same permalink form as RSS.app. Facebook's `pfbid` URLs are unstable: new items use `https://www.facebook.com/<post_id>` as `uniqueIdentifier`, existing ones are matched by profile and publishing second and keep theirs. Text and pictures of shared posts come from `original_post`. Threads uses RSS.app's `https://threads.net/@<name>/post/<code>`, TikTok `https://www.tiktok.com/@<name>/video/<id>`. A TikTok video entry names the post, not the expiring CDN file, so yt-dlp fetches it.
@@ -398,7 +405,7 @@ Produktion stehen bewusst nicht hier, weil dieses Repo öffentlich ist.** Sie st
 - `app:fetch-scheduled` läuft **jede Minute** und prüft je Netzwerk `Network.cronExpression`
   (`isDue($now)`). Netzwerke **ohne** `cronExpression` werden nie geplant abgerufen (z. B. `facebook_event`,
   `telegram_chat`, `whatsapp_chat`). Das ist so gewollt, nicht kaputt.
-- **Sperre je Netzwerk** (PR #134, `symfony/lock`, `LOCK_DSN=flock`): Läuft ein Netzwerk noch, wird es in
+- **Sperre je Netzwerk** (PR #134, `symfony/lock`, `LOCK_DSN`, Sperrdateien in `var/lock`): Läuft ein Netzwerk noch, wird es in
   dieser Minute übersprungen. **Die Cron-Zeile nie in ein globales `flock` packen.** Verpasste Minuten
   holt niemand nach, Instagram und Threads fielen sonst hinter langen Facebook-Läufen aus.
 - `autoFetch = false` wird seit PR #141 auf allen Abrufwegen beachtet.

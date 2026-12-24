@@ -12,6 +12,8 @@ use App\ProfilePersister\ProfilePersisterInterface;
 use App\Push\GroupPushNotifier;
 use App\Repository\ProfileRepository;
 use App\SourceFetcher\SourceFetcher;
+use Doctrine\Persistence\ManagerRegistry;
+use Psr\Log\LoggerInterface;
 
 class FeedFetcher extends AbstractFeedFetcher
 {
@@ -29,6 +31,8 @@ class FeedFetcher extends AbstractFeedFetcher
         ProfileRepository $profileRepository,
         GroupPushNotifier $groupPushNotifier,
         FetchScheduler $fetchScheduler,
+        private readonly ManagerRegistry $managerRegistry,
+        private readonly LoggerInterface $logger,
     ) {
         parent::__construct($feedItemPersister, $profileFetcher, $profilePersister, $sourceFetcher);
         $this->mediaDownloadService = $mediaDownloadService;
@@ -63,62 +67,36 @@ class FeedFetcher extends AbstractFeedFetcher
             $profileList = $this->fetchScheduler->filterDue($profileList, new \DateTimeImmutable());
         }
 
+        $unsavedProfileIds = [];
+        $lastStorageError = null;
+
         /** @var Profile $profile */
         foreach ($profileList as $profile) {
-            // Erst Profil upserten, damit es für FK-Lookups durch FeedItems existiert.
-            $this->profilePersister->persistProfile($profile);
+            try {
+                // Erst Profil upserten, damit es für FK-Lookups durch FeedItems existiert.
+                $this->profilePersister->persistProfile($profile);
 
-            $fetcher = $this->getFeedFetcherForProfile($profile);
+                $fetcher = $this->getFeedFetcherForProfile($profile);
 
-            if ($fetcher) {
+                if ($fetcher) {
+                    $this->fetchProfile($profile, $fetcher, $fetchInfo, $callback);
+                }
+            } catch (\Throwable $e) {
+                $this->logger->error(sprintf('Abruf von Profil %d: %s', $profile->getId(), $e->getMessage()), ['exception' => $e]);
+
+                // After a database error Doctrine closes the EntityManager. A fresh one also drops
+                // the unsaved items of this profile, so they cannot fail the next one as well.
+                $this->managerRegistry->resetManager();
+
+                $profile->setLastFetchFailureDateTime(new \DateTimeImmutable());
+                $profile->setLastFetchFailureError($e->getMessage());
+
                 try {
-                    $failureDateTimeBefore = $profile->getLastFetchFailureDateTime();
-                    $feedItemList = $fetcher->fetch($profile, $fetchInfo);
-
-                    // Check if the fetcher marked the profile as failed (e.g. invalid identifier).
-                    // markAsFailed() always sets a fresh DateTimeImmutable, so compare by identity:
-                    // comparing the error message would miss a failure that repeats with the same
-                    // message and wrongly flip the profile back to "success" on every other run.
-                    $fetcherMarkedAsFailed = $profile->getLastFetchFailureDateTime() !== $failureDateTimeBefore;
-
-                    foreach ($feedItemList as $feedItem) {
-                        $this->sourceFetcher->fetch($feedItem, $profile);
-                    }
-
-                    $fetchResult = new FetchResult();
-                    $fetchResult
-                        ->setProfile($profile)
-                        ->setCounterFetched(count($feedItemList));
-
-                    $newCountBefore = $this->feedItemPersister->getNewCount();
-                    $this->feedItemPersister->persistFeedItemList($feedItemList, $fetchResult)->flush();
-                    $newItemsForProfile = $this->feedItemPersister->getNewCount() - $newCountBefore;
-
-                    if (!$fetcherMarkedAsFailed) {
-                        $profile->setLastFetchSuccessDateTime(new \DateTimeImmutable());
-                        $profile->setLastFetchFailureDateTime(null);
-                        $profile->setLastFetchFailureError(null);
-                    }
-
                     $this->profilePersister->persistProfile($profile);
-
-                    // Download media if profile has savePhotos or saveVideos enabled
-                    $entityProfile = $this->profileRepository->find($profile->getId());
-
-                    if ($entityProfile && ($entityProfile->isSavePhotos() || $entityProfile->isSaveVideos())) {
-                        $this->mediaDownloadService->downloadNewItemsForProfile($entityProfile);
-                    }
-
-                    if ($entityProfile) {
-                        // Accumulate per group; bundled notifications go out after the run.
-                        $this->groupPushNotifier->recordNewItems($entityProfile, $newItemsForProfile);
-                    }
-
-                    $callback($fetchResult);
-                } catch (\Throwable $e) {
-                    $profile->setLastFetchFailureDateTime(new \DateTimeImmutable());
-                    $profile->setLastFetchFailureError($e->getMessage());
-                    $this->profilePersister->persistProfile($profile);
+                } catch (\Throwable $storageError) {
+                    $this->managerRegistry->resetManager();
+                    $unsavedProfileIds[] = $profile->getId();
+                    $lastStorageError = $storageError;
                 }
             }
         }
@@ -126,7 +104,59 @@ class FeedFetcher extends AbstractFeedFetcher
         // Send bundled push notifications for all groups that gained new items.
         $this->groupPushNotifier->dispatch();
 
+        // A failed fetch is recorded on its profile. If not even that worked, the run itself has failed.
+        if ($unsavedProfileIds !== []) {
+            throw new \RuntimeException(sprintf('Abrufstand nicht gespeichert für Profile %s', implode(', ', $unsavedProfileIds)), 0, $lastStorageError);
+        }
+
         return $this;
+    }
+
+    private function fetchProfile(Profile $profile, NetworkFeedFetcherInterface $fetcher, FetchInfo $fetchInfo, callable $callback): void
+    {
+        $failureDateTimeBefore = $profile->getLastFetchFailureDateTime();
+        $feedItemList = $fetcher->fetch($profile, $fetchInfo);
+
+        // Check if the fetcher marked the profile as failed (e.g. invalid identifier).
+        // markAsFailed() always sets a fresh DateTimeImmutable, so compare by identity:
+        // comparing the error message would miss a failure that repeats with the same
+        // message and wrongly flip the profile back to "success" on every other run.
+        $fetcherMarkedAsFailed = $profile->getLastFetchFailureDateTime() !== $failureDateTimeBefore;
+
+        foreach ($feedItemList as $feedItem) {
+            $this->sourceFetcher->fetch($feedItem, $profile);
+        }
+
+        $fetchResult = new FetchResult();
+        $fetchResult
+            ->setProfile($profile)
+            ->setCounterFetched(count($feedItemList));
+
+        $newCountBefore = $this->feedItemPersister->getNewCount();
+        $this->feedItemPersister->persistFeedItemList($feedItemList, $fetchResult)->flush();
+        $newItemsForProfile = $this->feedItemPersister->getNewCount() - $newCountBefore;
+
+        if (!$fetcherMarkedAsFailed) {
+            $profile->setLastFetchSuccessDateTime(new \DateTimeImmutable());
+            $profile->setLastFetchFailureDateTime(null);
+            $profile->setLastFetchFailureError(null);
+        }
+
+        $this->profilePersister->persistProfile($profile);
+
+        // Download media if profile has savePhotos or saveVideos enabled
+        $entityProfile = $this->profileRepository->find($profile->getId());
+
+        if ($entityProfile && ($entityProfile->isSavePhotos() || $entityProfile->isSaveVideos())) {
+            $this->mediaDownloadService->downloadNewItemsForProfile($entityProfile);
+        }
+
+        if ($entityProfile) {
+            // Accumulate per group; bundled notifications go out after the run.
+            $this->groupPushNotifier->recordNewItems($entityProfile, $newItemsForProfile);
+        }
+
+        $callback($fetchResult);
     }
 
     protected function stripNetworkList(FetchInfo $fetchInfo): FeedFetcher

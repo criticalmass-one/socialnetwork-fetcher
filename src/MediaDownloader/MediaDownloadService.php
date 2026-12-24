@@ -78,7 +78,7 @@ class MediaDownloadService
             } catch (\Throwable $e) {
                 $this->logger->error('Video download failed for item {itemId}: {message}', [
                     'itemId' => $item->getId(),
-                    'message' => $e->getMessage(),
+                    'message' => $e instanceof YtDlpException ? $e->getMessage() . ': ' . $e->output : $e->getMessage(),
                     'exception' => $e,
                 ]);
                 $errors[] = 'Video: ' . $e->getMessage();
@@ -211,16 +211,19 @@ class MediaDownloadService
 
     /**
      * Download all items currently queued (mediaStatus = 'pending'), respecting
-     * each item's profile savePhotos/saveVideos flags. Returns the number of
-     * items processed.
+     * each item's profile savePhotos/saveVideos flags.
+     *
+     * @return array{processed: int, failed: int, ytDlpMissing: bool} ytDlpMissing only if videos were wanted
      */
-    public function downloadPendingItems(?int $limit = null): int
+    public function downloadPendingItems(?int $limit = null): array
     {
         $items = $this->itemRepository->findBy(
             ['mediaStatus' => 'pending'],
             ['id' => 'ASC'],
             $limit,
         );
+        $failed = 0;
+        $videosWanted = false;
 
         foreach ($items as $item) {
             $profile = $item->getProfile();
@@ -230,8 +233,14 @@ class MediaDownloadService
             }
 
             $this->downloadMedia($item, $profile->isSavePhotos(), $profile->isSaveVideos());
+            $videosWanted = $videosWanted || $profile->isSaveVideos();
+            $failed += $item->getMediaStatus() === 'failed' ? 1 : 0;
         }
 
-        return count($items);
+        return [
+            'processed' => count($items),
+            'failed' => $failed,
+            'ytDlpMissing' => $videosWanted && !$this->videoDownloader->isAvailable(),
+        ];
     }
 }

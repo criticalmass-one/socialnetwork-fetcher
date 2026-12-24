@@ -2,6 +2,7 @@
 
 namespace App\Tests\MediaDownloader;
 
+use App\Command\DownloadMediaCommand;
 use App\Entity\Item;
 use App\Entity\Network;
 use App\Entity\Profile;
@@ -10,10 +11,15 @@ use App\MediaDownloader\MediaUrlExtractor;
 use App\MediaDownloader\PhotoDownloader;
 use App\MediaDownloader\VideoDownloader;
 use App\MediaDownloader\YtDlpPhotoDownloader;
+use App\MediaDownloader\YtDlpException;
 use App\Repository\ItemRepository;
+use App\Repository\ProfileRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 
 // Shared setUp() mocks: only some tests configure expectations on each of them.
 #[AllowMockObjectsWithoutExpectations]
@@ -470,9 +476,41 @@ class MediaDownloadServiceTest extends TestCase
         $this->extractor->method('extractPhotoUrls')->willReturn([]);
         $this->extractor->expects($this->never())->method('extractVideoUrl');
 
-        $count = $this->service->downloadPendingItems();
+        $result = $this->service->downloadPendingItems();
 
-        $this->assertSame(1, $count);
+        $this->assertSame(['processed' => 1, 'failed' => 0, 'ytDlpMissing' => false], $result);
         $this->assertSame('completed', $item->getMediaStatus());
+    }
+
+    /** @return iterable<string, array{list<bool>, bool, int}> */
+    public static function pendingRuns(): iterable
+    {
+        yield 'nothing queued' => [[], true, Command::SUCCESS];
+        yield 'one of two failed' => [[true, false], true, Command::SUCCESS];
+        yield 'all failed' => [[false, false], true, Command::FAILURE];
+        yield 'yt-dlp missing' => [[true], false, Command::FAILURE];
+    }
+
+    /** @param list<bool> $downloads whether the download of each item works */
+    #[DataProvider('pendingRuns')]
+    public function testPendingCommandFailsOnlyWhenNothingWorked(array $downloads, bool $isAvailable, int $exitCode): void
+    {
+        $items = [];
+
+        foreach ($downloads as $ignored) {
+            $items[] = $item = $this->createItem();
+            $item->getProfile()->setSavePhotos(false)->setSaveVideos(true);
+        }
+
+        $this->itemRepository->method('findBy')->willReturn($items);
+        $this->extractor->method('extractVideoUrl')->willReturn('https://example.com/video');
+        $this->videoDownloader->method('isAvailable')->willReturn($isAvailable);
+        $this->videoDownloader->method('download')->willReturnCallback(static function () use (&$downloads): string {
+            return array_shift($downloads) ? '42/100/video.mp4' : throw new YtDlpException('yt-dlp timed out', '');
+        });
+
+        $command = new CommandTester(new DownloadMediaCommand($this->service, $this->createStub(ProfileRepository::class), $this->itemRepository));
+
+        $this->assertSame($exitCode, $command->execute(['--pending' => true]));
     }
 }
