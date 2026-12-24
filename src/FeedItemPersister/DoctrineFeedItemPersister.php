@@ -48,7 +48,10 @@ class DoctrineFeedItemPersister implements FeedItemPersisterInterface
             $entity = new ItemEntity();
             $entity
                 ->setProfile($profileEntity)
-                ->setUniqueIdentifier($uniqueIdentifier);
+                ->setUniqueIdentifier($uniqueIdentifier)
+                // Only for new items: on known ones both flags belong to the admin.
+                ->setHidden($feedItem->getHidden())
+                ->setDeleted($feedItem->getDeleted());
             $this->newCount++;
         } else {
             $this->duplicateCount++;
@@ -60,8 +63,6 @@ class DoctrineFeedItemPersister implements FeedItemPersisterInterface
             ->setTitle($feedItem->getTitle() ?: null)
             ->setText((string) $feedItem->getText())
             ->setDateTime($dateTime ? \DateTimeImmutable::createFromInterface($dateTime) : new \DateTimeImmutable())
-            ->setHidden((bool) $feedItem->getHidden())
-            ->setDeleted((bool) $feedItem->getDeleted())
             ->setRaw($feedItem->getRaw())
             ->setRawSource($feedItem->getRawSource())
             ->setParsedSource($feedItem->getParsedSource());

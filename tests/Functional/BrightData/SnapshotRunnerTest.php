@@ -171,7 +171,7 @@ class SnapshotRunnerTest extends AbstractWebTestCase
     {
         $profile = $this->profile(97001, 'facebook_page', 'https://www.facebook.com/criticalneuss');
         $old = (new Item())->setProfile($profile)->setUniqueIdentifier('https://m.facebook.com/criticalneuss/posts/pfbidAlt')
-            ->setPermalink('https://m.facebook.com/criticalneuss/posts/pfbidAlt')->setText('alt')->setHidden(true)
+            ->setPermalink('https://m.facebook.com/criticalneuss/posts/pfbidAlt')->setText('alt')->setHidden(true)->setDeleted(true)
             ->setDateTime(new \DateTimeImmutable('2026-12-19 20:10:43'));
         $this->entityManager()->persist($old);
         $this->entityManager()->flush();
@@ -192,6 +192,7 @@ class SnapshotRunnerTest extends AbstractWebTestCase
         self::assertSame('Lesenswert', $old->getText());
         self::assertSame('https://m.facebook.com/criticalneuss/posts/pfbidAlt', $old->getPermalink());
         self::assertTrue($old->isHidden(), 'hidden by hand stays hidden');
+        self::assertTrue($old->isDeleted(), 'deleted by hand stays deleted');
     }
 
     public function testUnfinishedCollectionStaysOpenUntilItIsTooOld(): void
