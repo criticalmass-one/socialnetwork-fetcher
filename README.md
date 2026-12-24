@@ -250,7 +250,7 @@ Moving existing files out of `public/media` (no downtime, can be repeated; `publ
 
 ```bash
 # 1. deploy this version; until step 3 the web server keeps delivering public/media
-# 2. in .env.local: MEDIA_UNSIGNED_BEFORE="<time of the deployment, YYYY-MM-DD HH:MM:SS>"
+# 2. in .env.local: MEDIA_UNSIGNED_BEFORE="<time of the deployment in UTC, YYYY-MM-DD HH:MM:SS UTC>"
 php bin/console app:media:relocate --dry-run
 php bin/console app:media:relocate           # 3.
 php bin/console app:media:relocate --back    # only before returning to an earlier version
