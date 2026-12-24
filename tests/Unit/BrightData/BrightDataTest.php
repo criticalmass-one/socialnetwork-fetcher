@@ -5,6 +5,7 @@ namespace App\Tests\Unit\BrightData;
 use App\BrightData\BrightData;
 use App\BrightData\BrightDataException;
 use App\BrightData\BrightDataSnapshotFailedException;
+use App\BrightData\InvalidInputException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -87,6 +88,20 @@ class BrightDataTest extends TestCase
         $this->expectException(BrightDataException::class);
         $this->expectExceptionMessage('HTTP 400: Customer is not active');
         $this->api(new MockResponse('Customer is not active', ['http_code' => 400]))->isReady('sd_1');
+    }
+
+    public function testARejectedAddressIsNamed(): void
+    {
+        $body = json_encode(['error' => 'Invalid input provided', 'code' => 'validation_error', 'type' => 'validation',
+            'line' => '{"url":"http://instagram.com/a","num_of_posts":100}', 'index' => 60, 'errors' => [['url', 'Value should match pattern ^https://']]]);
+
+        try {
+            $this->api(new MockResponse($body, ['http_code' => 400]))->trigger('instagram_profile', []);
+            self::fail('not rejected');
+        } catch (InvalidInputException $e) {
+            self::assertSame('http://instagram.com/a', $e->url);
+            self::assertStringContainsString('Value should match pattern ^https://', $e->getMessage());
+        }
     }
 
     public function testMissingKey(): void

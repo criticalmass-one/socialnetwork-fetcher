@@ -16,6 +16,7 @@ interface BrightDataInterface
      *
      * @param list<array{url: string, since: \DateTimeInterface, until: \DateTimeInterface, exclude?: list<string>}> $inputs exclude: post ids not to return (and not to bill)
      *
+     * @throws InvalidInputException when one address was rejected and nothing was ordered
      * @throws BrightDataException
      */
     public function trigger(string $network, array $inputs): string;

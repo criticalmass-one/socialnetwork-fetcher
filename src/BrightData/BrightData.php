@@ -132,6 +132,18 @@ class BrightData implements BrightDataInterface
 
         // Errors partly come as plain text ("Customer is not active").
         if ($status >= 400) {
+            $error = json_decode($body, true);
+
+            // One invalid address rejects the whole request; "line" repeats its input as JSON.
+            if (is_array($error) && ($error['code'] ?? null) === 'validation_error' && is_string($error['line'] ?? null)) {
+                $input = json_decode($error['line'], true);
+                $url = $input['url'] ?? $input['profile_url'] ?? null;
+
+                if (is_string($url)) {
+                    throw new InvalidInputException($url, sprintf('Adresse nicht angenommen: %s', mb_substr((string) json_encode($error['errors'] ?? null, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 200)));
+                }
+            }
+
             throw new BrightDataException(sprintf('HTTP %d: %s', $status, mb_substr(trim($body), 0, 300)));
         }
 
