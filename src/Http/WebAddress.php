@@ -12,11 +12,15 @@ final class WebAddress
     {
     }
 
-    /** The trimmed address, or null if it is not an http(s) URL with a host. */
+    /** The trimmed address with a lowercase scheme, or null if it is not an http(s) URL with a host. */
     public static function normalize(?string $url): ?string
     {
         $url = trim((string) $url);
 
-        return preg_match('~^https?://[^\s/?#\\\\]~i', $url) === 1 ? $url : null;
+        if (preg_match('~^(https?)(://[^\s/?#\\\\].*)$~is', $url, $parts) !== 1) {
+            return null;
+        }
+
+        return strtolower($parts[1]) . $parts[2];
     }
 }

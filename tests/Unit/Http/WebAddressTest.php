@@ -17,7 +17,7 @@ class WebAddressTest extends TestCase
     public static function addresses(): iterable
     {
         yield ['https://example.com/post?a=b#c', 'https://example.com/post?a=b#c'];
-        yield ['HTTP://example.com', 'HTTP://example.com'];
+        yield ['HTTPS://Example.com/Post', 'https://Example.com/Post'];
         yield ["\n  https://example.com/post\n", 'https://example.com/post'];
         yield ['https://', null];
         yield ['https:///post', null];
@@ -48,11 +48,12 @@ class WebAddressTest extends TestCase
     public function testPublicLinksLeadToWebAddressesOrThisSite(): void
     {
         $urlGenerator = $this->createStub(UrlGeneratorInterface::class);
-        $urlGenerator->method('generate')->willReturn('/p/slug/go');
+        $urlGenerator->method('generate')->willReturnCallback(static fn (string $route, array $parameters): string => '/p/slug/go?u=' . $parameters['u']);
         $extension = new PublicOutboundExtension($urlGenerator, new OutboundLinkSigner('secret'));
         $group = (new Group())->setPublicSlug('slug');
 
-        self::assertSame('/p/slug/go', $extension->outbound($group, 'https://example.com/'));
+        self::assertSame('/p/slug/go?u=https://example.com/', $extension->outbound($group, 'https://example.com/'));
+        self::assertSame('/p/slug/go?u=https://example.com/', $extension->outbound($group, 'HTTPS://example.com/'));
         self::assertSame('/media/1/2/photo_0.jpg', $extension->outbound($group, '/media/1/2/photo_0.jpg'));
         self::assertSame('', $extension->outbound($group, null));
         self::assertSame('#', $extension->outbound($group, 'data:text/plain,x'));
