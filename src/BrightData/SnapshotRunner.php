@@ -35,6 +35,9 @@ class SnapshotRunner
     private const MAX_DAYS_BACK = 90;
     private const FIRST_FETCH_DAYS = 30;
 
+    /** Rejected addresses per request; with more of them something else is wrong. */
+    private const MAX_REJECTED = 25;
+
     /** Keeps a profile in its slot, see FetchScheduler. */
     private const GRACE_MINUTES = 15;
 
@@ -196,9 +199,10 @@ class SnapshotRunner
 
             foreach ($group as $profile) {
                 $since = $this->startDate($profile, $now);
-                $urls[$profile->getId()] = (string) $profile->getIdentifier();
-                $inputs[] = [
-                    'url' => (string) $profile->getIdentifier(),
+                $url = ProfileUrl::forRequest($network, (string) $profile->getIdentifier());
+                $urls[$profile->getId()] = $url;
+                $inputs[$profile->getId()] = [
+                    'url' => $url,
                     'since' => $since,
                     'until' => $now,
                     'exclude' => $this->knownPostIds($network, $profile, $since),
@@ -210,7 +214,7 @@ class SnapshotRunner
             $this->entityManager->flush();
 
             try {
-                $snapshot->markRunning($this->brightData->trigger($network, $inputs));
+                $snapshot->markRunning($this->trigger($snapshot, $inputs, $now));
             } catch (BrightDataException $e) {
                 $this->fail($snapshot, $e->getMessage(), $now);
             }
@@ -222,6 +226,39 @@ class SnapshotRunner
         $this->entityManager->flush();
 
         return $snapshots;
+    }
+
+    /**
+     * Sends the request again without every address Bright Data rejects, so one
+     * bad address costs only its own profile.
+     *
+     * @param array<int, array{url: string, since: \DateTimeInterface, until: \DateTimeInterface, exclude?: list<string>}> $inputs profile id => input
+     *
+     * @throws BrightDataException
+     */
+    private function trigger(BrightDataSnapshot $snapshot, array $inputs, \DateTimeImmutable $now): string
+    {
+        for ($rejected = 0;; ++$rejected) {
+            try {
+                return $this->brightData->trigger($snapshot->getNetwork(), array_values($inputs));
+            } catch (InvalidInputException $e) {
+                $invalid = array_filter($inputs, static fn (array $input): bool => $input['url'] === $e->url);
+                $remaining = array_diff_key($inputs, $invalid);
+
+                if ($invalid === [] || $remaining === [] || $rejected >= self::MAX_REJECTED) {
+                    throw $e;
+                }
+
+                foreach (array_keys($invalid) as $profileId) {
+                    $profile = $this->profileRepository->find($profileId);
+                    $profile === null || $this->importer->markFailed($profile, $e->getMessage(), $now);
+                    $this->logger->warning(sprintf('Bright Data, Profil %d: %s', $profileId, $e->getMessage()));
+                }
+
+                $inputs = $remaining;
+                $snapshot->keepProfiles(array_keys($inputs));
+            }
+        }
     }
 
     /** @return list<array<string, mixed>>|null null while the collection is not finished */

@@ -5,6 +5,7 @@ namespace App\Tests\Functional\BrightData;
 use App\BrightData\BrightDataException;
 use App\BrightData\BrightDataInterface;
 use App\BrightData\BrightDataSnapshotFailedException;
+use App\BrightData\InvalidInputException;
 use App\BrightData\SnapshotRunner;
 use App\Entity\BrightDataSnapshot;
 use App\Entity\Item;
@@ -30,11 +31,16 @@ class SnapshotRunnerTest extends AbstractWebTestCase
             public bool $ready = true;
             public ?array $records = [];
             public ?\Throwable $error = null;
+            public array $invalid = [];
 
             public function trigger(string $network, array $inputs): string
             {
                 $this->triggered[] = [$network, $inputs];
                 $this->error && throw $this->error;
+
+                foreach (array_intersect(array_column($inputs, 'url'), $this->invalid) as $url) {
+                    throw new InvalidInputException($url, 'Adresse nicht angenommen: url');
+                }
 
                 return 'sd_' . count($this->triggered);
             }
@@ -234,6 +240,48 @@ class SnapshotRunnerTest extends AbstractWebTestCase
         self::assertStringContainsString('not active', $profile->getLastFetchFailureError());
         self::assertStringContainsString('nicht unterstützt', $twitter->getLastFetchFailureError());
         self::assertSame([], $this->due());
+    }
+
+    public function testAnInvalidAddressCostsOnlyItsOwnProfile(): void
+    {
+        $good = $this->profile(97001, 'facebook_page', 'https://www.facebook.com/bd_gut');
+        $bad = $this->profile(97002, 'facebook_page', 'https://www.facebook.com/bd_kaputt');
+        $alsoBad = $this->profile(97003, 'facebook_page', 'https://www.facebook.com/bd_auch');
+        $this->api->invalid = ['https://www.facebook.com/bd_kaputt', 'https://www.facebook.com/bd_auch'];
+
+        $snapshots = $this->runner()->request([$good, $bad, $alsoBad], $this->now);
+
+        self::assertCount(3, $this->api->triggered);
+        self::assertSame(BrightDataSnapshot::STATUS_RUNNING, $snapshots[0]->getStatus());
+        self::assertSame([97001 => 'https://www.facebook.com/bd_gut'], $snapshots[0]->getProfileUrls());
+        self::assertNull($good->getLastFetchFailureError());
+        self::assertSame('Bright Data: Adresse nicht angenommen: url', $bad->getLastFetchFailureError());
+        self::assertEquals($this->now, $alsoBad->getLastFetchFailureDateTime());
+    }
+
+    public function testARequestWithOnlyInvalidAddressesFails(): void
+    {
+        $bad = $this->profile(97001, 'facebook_page', 'https://www.facebook.com/bd_kaputt');
+        $this->api->invalid = ['https://www.facebook.com/bd_kaputt'];
+
+        $snapshots = $this->runner()->request([$bad], $this->now);
+
+        self::assertCount(1, $this->api->triggered);
+        self::assertSame(BrightDataSnapshot::STATUS_FAILED, $snapshots[0]->getStatus());
+        self::assertSame('Bright Data: Adresse nicht angenommen: url', $bad->getLastFetchFailureError());
+    }
+
+    public function testAnswersFindAProfileSavedWithShareParameters(): void
+    {
+        $profile = $this->profile(97001, 'instagram_profile', 'http://instagram.com/bd_still?igsh=abc');
+        $this->runner()->request([$profile], $this->now);
+        self::assertSame('https://www.instagram.com/bd_still', $this->api->triggered[0][1][0]['url']);
+        $this->api->records = [['input' => ['url' => 'https://www.instagram.com/bd_still'], 'error' => 'There are no public posts in the profile for the specified period']];
+
+        $this->runner()->collect($this->now->modify('+10 minutes'));
+
+        self::assertNull($profile->getLastFetchFailureError());
+        self::assertEquals($this->now, $profile->getLastFetchSuccessDateTime());
     }
 
     public function testNetworkRunLeavesTheProfileAlone(): void
