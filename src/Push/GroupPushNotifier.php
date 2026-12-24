@@ -6,6 +6,7 @@ use App\Entity\Group;
 use App\Entity\Profile;
 use App\Repository\GroupRepository;
 use App\Repository\PushSubscriptionRepository;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
@@ -24,6 +25,7 @@ class GroupPushNotifier
         private readonly PushSubscriptionRepository $subscriptionRepository,
         private readonly WebPushSenderInterface $sender,
         private readonly UrlGeneratorInterface $urlGenerator,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -46,13 +48,22 @@ class GroupPushNotifier
         }
     }
 
+    /** A failing notification never stops the fetch run or the other groups. */
     public function dispatch(): void
     {
         $pending = $this->pending;
         $this->pending = [];
 
         foreach ($pending as $entry) {
-            $this->notifyGroup($entry['group'], $entry['count']);
+            try {
+                $this->notifyGroup($entry['group'], $entry['count']);
+            } catch (\Throwable $e) {
+                $this->logger->error('Web push for group {group} failed: {reason}', [
+                    'group' => $entry['group']->getId(),
+                    'reason' => $e->getMessage(),
+                    'exception' => $e,
+                ]);
+            }
         }
     }
 

@@ -10,6 +10,8 @@ use App\Push\WebPushSenderInterface;
 use App\Repository\GroupRepository;
 use App\Repository\PushSubscriptionRepository;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 class GroupPushNotifierTest extends TestCase
@@ -36,7 +38,7 @@ class GroupPushNotifierTest extends TestCase
                     && str_contains($p['url'], 'slug-1')),
             );
 
-        $notifier = new GroupPushNotifier($groupRepo, $subRepo, $sender, $this->urlGenerator());
+        $notifier = new GroupPushNotifier($groupRepo, $subRepo, $sender, $this->urlGenerator(), new NullLogger());
 
         // Two profiles of the same group in one run: 2 + 1 = 3 bundled.
         $notifier->recordNewItems(new Profile(), 2);
@@ -59,7 +61,7 @@ class GroupPushNotifierTest extends TestCase
         $sender->expects(self::once())->method('send')
             ->with(self::anything(), self::callback(fn (array $p): bool => $p['body'] === '1 neuer Beitrag'));
 
-        $notifier = new GroupPushNotifier($groupRepo, $subRepo, $sender, $this->urlGenerator());
+        $notifier = new GroupPushNotifier($groupRepo, $subRepo, $sender, $this->urlGenerator(), new NullLogger());
         $notifier->recordNewItems(new Profile(), 1);
         $notifier->dispatch();
     }
@@ -77,7 +79,7 @@ class GroupPushNotifierTest extends TestCase
         $sender->method('isEnabled')->willReturn(true);
         $sender->expects(self::never())->method('send');
 
-        $notifier = new GroupPushNotifier($groupRepo, $subRepo, $sender, $this->urlGenerator());
+        $notifier = new GroupPushNotifier($groupRepo, $subRepo, $sender, $this->urlGenerator(), new NullLogger());
         $notifier->recordNewItems(new Profile(), 5);
         $notifier->dispatch();
     }
@@ -92,9 +94,36 @@ class GroupPushNotifierTest extends TestCase
         $sender->method('isEnabled')->willReturn(false);
         $sender->expects(self::never())->method('send');
 
-        $notifier = new GroupPushNotifier($groupRepo, $subRepo, $sender, $this->urlGenerator());
+        $notifier = new GroupPushNotifier($groupRepo, $subRepo, $sender, $this->urlGenerator(), new NullLogger());
         $notifier->recordNewItems(new Profile(), 5);
         $notifier->dispatch();
+    }
+
+    public function testFailureInOneGroupDoesNotStopTheOthers(): void
+    {
+        $groupRepo = $this->createStub(GroupRepository::class);
+        $groupRepo->method('findByProfile')->willReturn([$this->group(1, 'A', 'a'), $this->group(2, 'B', 'b')]);
+        $subRepo = $this->createStub(PushSubscriptionRepository::class);
+        $subRepo->method('findByGroup')->willReturn([new PushSubscription()]);
+
+        $titles = [];
+        $sender = $this->createStub(WebPushSenderInterface::class);
+        $sender->method('isEnabled')->willReturn(true);
+        $sender->method('send')->willReturnCallback(static function (iterable $subscriptions, array $payload) use (&$titles): void {
+            $titles[] = $payload['title'];
+            if ($payload['title'] === 'A') {
+                throw new \RuntimeException('broken');
+            }
+        });
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
+
+        $notifier = new GroupPushNotifier($groupRepo, $subRepo, $sender, $this->urlGenerator(), $logger);
+        $notifier->recordNewItems(new Profile(), 1);
+        $notifier->dispatch();
+
+        self::assertSame(['A', 'B'], $titles);
     }
 
     private function group(int $id, string $name, string $slug): Group
