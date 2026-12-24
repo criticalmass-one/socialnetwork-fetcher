@@ -1,0 +1,10 @@
+framework:
+    html_sanitizer:
+        sanitizers:
+            # HTML texts of websites and Mastodon posts in the RSS output.
+            feed_item:
+                allow_safe_elements: true
+                allowed_link_schemes: ['http', 'https', 'mailto']
+                allowed_media_schemes: ['http', 'https']
+                # The default of 20,000 bytes would cut off long blog posts.
+                max_input_length: -1
