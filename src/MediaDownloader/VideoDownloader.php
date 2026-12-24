@@ -2,6 +2,7 @@
 
 namespace App\MediaDownloader;
 
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 class VideoDownloader
@@ -12,6 +13,7 @@ class VideoDownloader
         private readonly YtDlpUrlPolicy $urlPolicy,
         private readonly string $mediaDirectory,
         private readonly string $ytDlpCookiesFile = '',
+        private readonly float $timeout = 300,
     ) {
     }
 
@@ -41,8 +43,16 @@ class VideoDownloader
             $url,
         ]);
 
-        $process->setTimeout(300);
-        $process->run();
+        $process->setTimeout($this->timeout);
+
+        try {
+            $process->run();
+        } catch (ProcessTimedOutException) {
+            $this->removeDirectoryIfEmpty($outputDir);
+
+            // The original message contains the whole command line.
+            throw new YtDlpException('yt-dlp timed out', $process->getErrorOutput() ?: $process->getOutput());
+        }
 
         if (!$process->isSuccessful()) {
             $this->removeDirectoryIfEmpty($outputDir);
