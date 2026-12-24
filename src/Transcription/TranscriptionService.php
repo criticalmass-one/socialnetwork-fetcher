@@ -106,20 +106,23 @@ class TranscriptionService
 
     /**
      * Transcribe all items currently queued (transcriptStatus = 'pending').
-     * Returns the number of items processed.
+     *
+     * @return array{processed: int, failed: int}
      */
-    public function transcribePendingItems(?int $limit = null): int
+    public function transcribePendingItems(?int $limit = null): array
     {
         $items = $this->itemRepository->findBy(
             ['transcriptStatus' => 'pending'],
             ['id' => 'ASC'],
             $limit,
         );
+        $failed = 0;
 
         foreach ($items as $item) {
             $this->transcribe($item);
+            $failed += $item->getTranscriptStatus() === 'failed' ? 1 : 0;
         }
 
-        return count($items);
+        return ['processed' => count($items), 'failed' => $failed];
     }
 }

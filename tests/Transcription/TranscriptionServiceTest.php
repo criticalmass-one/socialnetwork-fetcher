@@ -2,15 +2,19 @@
 
 namespace App\Tests\Transcription;
 
+use App\Command\TranscribeCommand;
 use App\Entity\Item;
 use App\Entity\Network;
 use App\Entity\Profile;
 use App\Repository\ItemRepository;
+use App\Repository\ProfileRepository;
 use App\Transcription\TranscriptionService;
 use App\Transcription\WhisperTranscriber;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 
 // Shared setUp() mocks: only some tests configure expectations on each of them.
 #[AllowMockObjectsWithoutExpectations]
@@ -182,10 +186,30 @@ class TranscriptionServiceTest extends TestCase
 
         $this->whisperTranscriber->method('transcribe')->willReturn('Text');
 
-        $count = $this->service->transcribePendingItems();
+        $result = $this->service->transcribePendingItems();
 
-        $this->assertSame(1, $count);
+        $this->assertSame(['processed' => 1, 'failed' => 0], $result);
         $this->assertSame('completed', $item->getTranscriptStatus());
         $this->assertSame('Text', $item->getTranscript());
+    }
+
+    public function testPendingCommandFailsOnlyWhenNothingWorked(): void
+    {
+        $items = [$this->createItem(true), $this->createItem(true)];
+        $results = ['Text', null, null, null];
+        $this->itemRepository->method('findBy')->willReturn($items);
+        $this->whisperTranscriber->method('isAvailable')->willReturn(true);
+        $this->whisperTranscriber->method('transcribe')->willReturnCallback(static function () use (&$results): string {
+            return array_shift($results) ?? throw new \RuntimeException('failed');
+        });
+        $command = new CommandTester(new TranscribeCommand(
+            $this->service,
+            $this->whisperTranscriber,
+            $this->createStub(ProfileRepository::class),
+            $this->itemRepository,
+        ));
+
+        $this->assertSame(Command::SUCCESS, $command->execute(['--pending' => true]));
+        $this->assertSame(Command::FAILURE, $command->execute(['--pending' => true]));
     }
 }

@@ -115,17 +115,18 @@ could be stored.
 
 #### Being told about failed cron jobs
 
-Cron mails output, not exit codes. Write the output of a job to a log file and print its end only
-when the command fails; with `MAILTO` set, that is what arrives by mail:
+Cron mails output, not exit codes. `bin/cron-run` runs a command silently and prints the end of its
+output only when it fails; with `MAILTO` set, that is what arrives by mail:
 
 ```
 MAILTO=admin@example.com
-* * * * * cd /path/to/app && php bin/console app:fetch-scheduled > var/log/cron-fetch.log 2>&1 || tail -n 40 var/log/cron-fetch.log
+* * * * * cd /path/to/app && bin/cron-run php bin/console app:fetch-scheduled
 ```
 
 Jobs that must not overlap and have no lock of their own (media download, transcription) are wrapped
-in `flock` with a lock file inside the app. `-E 0` makes a skipped run count as a success. `var/log`
-and `var/lock` have to exist.
+in `flock` with a lock file inside the app. `-E 0` makes a skipped run count as a success. `var/lock`
+has to exist. With `--pending` both commands fail if every item of the run failed or a needed
+program is missing; single failures are only recorded on the item.
 
 #### Per-profile fetch rhythm
 
@@ -200,7 +201,7 @@ Instagram and Threads profiles can be fetched through the [ScrapeCreators](https
 Instagram profiles, Facebook pages, Threads and TikTok profiles can be fetched through [Bright Data](https://brightdata.com). Set **Abrufdienst** to *Bright Data* in the profile form, or `"fetchProvider": "brightdata"` via `PATCH /api/profiles/{id}`. Needs `BRIGHTDATA_API_KEY` and its own cron entry:
 
 ```
-*/10 * * * * cd /path/to/app && php bin/console app:brightdata:sync > var/log/cron-brightdata.log 2>&1 || tail -n 40 var/log/cron-brightdata.log
+*/10 * * * * cd /path/to/app && bin/cron-run php bin/console app:brightdata:sync
 ```
 
 ```bash
@@ -213,7 +214,7 @@ php bin/console app:brightdata:sync --dry-run  # list the profiles that are due
 - Without its own rhythm (`fetchMode`) a profile is fetched every `BRIGHTDATA_MIN_INTERVAL_HOURS` hours. `app:fetch-scheduled` and `fetch-feed` skip these profiles.
 - Existing items are updated, not duplicated: Instagram by permalink, Facebook by publishing time, because Facebook's `pfbid` addresses are not stable.
 - Collections are kept in `bright_data_snapshot` with their record count.
-- If the posts of a profile cannot be stored, the rest of the collection is imported anyway and the collection stays open: later runs load it again without ordering it again. After 24 hours it is marked as failed, together with the profiles concerned, and the command exits with an error.
+- If the posts of a profile cannot be stored, the rest of the collection is imported anyway and the collection stays open for that profile only: later runs load it again without ordering it again. After 24 hours it is given up, the error is recorded on the profile and the command exits with an error once. The profile is not ordered again, because its posts are already paid for; once the cause is fixed, `app:brightdata:sync --retry-not-stored` imports them and releases the profile.
 
 
 ### Media download
@@ -234,7 +235,7 @@ Media files are stored in `public/media/{profileId}/{itemId}/`. Profiles must ha
 Downloads can also be triggered through the REST API (see below): the trigger endpoints mark items `mediaStatus=pending` and return immediately, and the actual (slow) download is performed out-of-band by `app:download-media --pending`. Schedule that command on a cron, e.g.:
 
 ```
-*/5 * * * * cd /path/to/app && flock -n -E 0 var/lock/download-media.lock php bin/console app:download-media --pending > var/log/cron-media.log 2>&1 || tail -n 40 var/log/cron-media.log
+*/5 * * * * cd /path/to/app && bin/cron-run flock -n -E 0 var/lock/download-media.lock php bin/console app:download-media --pending
 ```
 
 ### Video transcription
@@ -252,7 +253,7 @@ php bin/console app:transcribe --retry-failed         # retry previously failed 
 Requires `ffmpeg` and the whisper.cpp CLI + a ggml model installed on the server; configure `WHISPER_CLI_PATH`, `WHISPER_MODEL_PATH` and `WHISPER_LANGUAGE` (an empty model path disables transcription). After a feed fetch, videos are queued automatically; drain the queue on a cron alongside the media download:
 
 ```
-*/5 * * * * cd /path/to/app && flock -n -E 0 var/lock/transcribe.lock php bin/console app:transcribe --pending > var/log/cron-transcribe.log 2>&1 || tail -n 40 var/log/cron-transcribe.log
+*/5 * * * * cd /path/to/app && bin/cron-run flock -n -E 0 var/lock/transcribe.lock php bin/console app:transcribe --pending
 ```
 
 ## Web UI

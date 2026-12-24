@@ -46,8 +46,15 @@ class TranscribeCommand extends Command
         }
 
         if ($input->getOption('pending')) {
-            $count = $this->transcriptionService->transcribePendingItems();
-            $io->success(sprintf('Processed %d pending item(s).', $count));
+            ['processed' => $processed, 'failed' => $failed] = $this->transcriptionService->transcribePendingItems();
+
+            if ($processed > 0 && $failed === $processed) {
+                $io->error(sprintf('All %d pending item(s) failed, see transcriptError and the log.', $processed));
+
+                return Command::FAILURE;
+            }
+
+            $io->success(sprintf('Processed %d pending item(s), %d failed.', $processed, $failed));
 
             return Command::SUCCESS;
         }
