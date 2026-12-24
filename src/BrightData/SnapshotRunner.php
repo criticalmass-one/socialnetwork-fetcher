@@ -9,6 +9,7 @@ use App\Repository\BrightDataSnapshotRepository;
 use App\Repository\ItemRepository;
 use App\Repository\ProfileRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -45,6 +46,7 @@ class SnapshotRunner
         private readonly ItemRepository $itemRepository,
         private readonly FetchScheduler $fetchScheduler,
         private readonly EntityManagerInterface $entityManager,
+        private readonly ManagerRegistry $managerRegistry,
         private readonly LoggerInterface $logger,
         private readonly int $brightDataMinIntervalHours = 6,
     ) {
@@ -59,8 +61,16 @@ class SnapshotRunner
     {
         $closed = [];
 
-        foreach ($this->snapshotRepository->findOpen() as $snapshot) {
+        // Ids, because the entities do not survive a database error in between.
+        foreach (array_map(static fn (BrightDataSnapshot $open): ?int => $open->getId(), $this->snapshotRepository->findOpen()) as $id) {
+            $snapshot = $this->snapshotRepository->find($id);
+
+            if ($snapshot === null) {
+                continue;
+            }
+
             $newItems = 0;
+            $isTooOld = $snapshot->getRequestedAt() < $now->modify(sprintf('-%d hours', self::MAX_AGE_HOURS));
 
             try {
                 $records = $this->loadRecords($snapshot);
@@ -68,23 +78,29 @@ class SnapshotRunner
                 if ($records !== null) {
                     $newItems = $this->importer->import($snapshot, $records);
                     $snapshot->markImported(count($records), $now);
-                } elseif ($snapshot->getRequestedAt() < $now->modify(sprintf('-%d hours', self::MAX_AGE_HOURS))) {
+                } elseif ($isTooOld) {
                     $this->fail($snapshot, 'Sammelabruf wurde nicht fertig.', $now);
                 } else {
                     continue;
                 }
             } catch (BrightDataSnapshotFailedException $e) {
                 $this->fail($snapshot, $e->getMessage(), $now);
-            } catch (BrightDataException $e) {
-                // Not readable right now; the collection is paid for, so try again
-                // on the next run until it is too old.
-                $this->logger->warning(sprintf('Bright Data, Sammelabruf %s: %s', $snapshot->getSnapshotId(), $e->getMessage()));
+            } catch (\Throwable $e) {
+                // Not readable or not storable right now; the collection is paid for, so
+                // try again on the next run until it is too old. The other collections go on.
+                $this->logger->warning(sprintf('Bright Data, Sammelabruf %s: %s', $snapshot->getSnapshotId(), $e->getMessage()), ['exception' => $e]);
 
-                if ($snapshot->getRequestedAt() >= $now->modify(sprintf('-%d hours', self::MAX_AGE_HOURS))) {
+                if (!$this->entityManager->isOpen()) {
+                    $this->managerRegistry->resetManager();
+                }
+
+                if (!$isTooOld) {
                     continue;
                 }
 
-                $this->fail($snapshot, $e->getMessage(), $now);
+                $snapshot = $this->snapshotRepository->find($id) ?? $snapshot;
+                $newItems = $e instanceof SnapshotImportException ? $e->newItems : 0;
+                $this->fail($snapshot, $e->getMessage(), $now, $e instanceof SnapshotImportException ? $e->profileIds : null);
             }
 
             $this->entityManager->flush();
@@ -189,12 +205,13 @@ class SnapshotRunner
             : null;
     }
 
-    private function fail(BrightDataSnapshot $snapshot, string $error, \DateTimeImmutable $now): void
+    /** @param list<int>|null $profileIds the profiles that failed, all of the collection by default */
+    private function fail(BrightDataSnapshot $snapshot, string $error, \DateTimeImmutable $now, ?array $profileIds = null): void
     {
         $this->logger->error(sprintf('Bright Data, Sammelabruf %s: %s', $snapshot->getSnapshotId() ?? '(ohne Nummer)', $error));
         $snapshot->markFailed($error, $now);
 
-        foreach (array_keys($snapshot->getProfileUrls()) as $profileId) {
+        foreach ($profileIds ?? array_keys($snapshot->getProfileUrls()) as $profileId) {
             $profile = $this->profileRepository->find($profileId);
 
             if ($profile !== null) {

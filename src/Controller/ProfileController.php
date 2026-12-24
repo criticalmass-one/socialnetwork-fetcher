@@ -22,6 +22,7 @@ use App\Repository\ItemRepository;
 use App\Repository\NetworkRepository;
 use App\Repository\ProfileRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -353,7 +354,7 @@ class ProfileController extends AbstractController
     }
 
     #[Route('/{id}/fetch', name: 'app_profile_fetch', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function fetch(Request $request, Profile $profile, FeedFetcher $feedFetcher, FeedItemPersisterInterface $feedItemPersister, SnapshotRunner $brightDataRunner, EntityManagerInterface $em): Response
+    public function fetch(Request $request, Profile $profile, FeedFetcher $feedFetcher, FeedItemPersisterInterface $feedItemPersister, SnapshotRunner $brightDataRunner, EntityManagerInterface $em, ManagerRegistry $managerRegistry): Response
     {
         $isAjax = $request->headers->get('X-Requested-With') === 'XMLHttpRequest';
 
@@ -444,6 +445,12 @@ class ProfileController extends AbstractController
 
             $this->addFlash('success', sprintf('%d Items wurden importiert.', count($feedItemList)));
         } catch (\Exception $e) {
+            // A database error closes the EntityManager.
+            if (!$em->isOpen()) {
+                $managerRegistry->resetManager();
+                $profile = $em->find(Profile::class, $profile->getId()) ?? $profile;
+            }
+
             $profile->setLastFetchFailureDateTime(new \DateTimeImmutable());
             $profile->setLastFetchFailureError($e->getMessage());
             $em->flush();
