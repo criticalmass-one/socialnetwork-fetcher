@@ -132,10 +132,14 @@
         .gate input[type=password] { flex: 1; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elev); color: var(--fg); font-size: 14px; }
         .gate button { padding: 10px 16px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
         .gate .err { color: #dc2626; font-size: 13px; margin-bottom: 12px; }
+
+        .legal-links { text-align: center; padding: 24px 18px 32px; font-size: 12px; color: var(--fg-muted); }
+        .legal-links a { color: var(--fg-muted); }
     </style>
 </head>
 <body>
 {% block body %}{% endblock %}
+<footer class="legal-links"><a href="/rechtliches.html#impressum">Impressum</a> · <a href="/rechtliches.html#datenschutz">Datenschutz</a></footer>
 {% block javascripts %}{% endblock %}
 </body>
 </html>
