@@ -1,4 +1,8 @@
 nelmio_api_doc:
+    # Swagger UI from the installed bundle instead of cdn.jsdelivr.net. AssetMapper serves
+    # it under /assets/bundles/nelmioapidoc (asset-map:compile in deploy.sh).
+    html_config:
+        assets_mode: bundle
     documentation:
         info:
             title: Social Network Fetcher API

@@ -5,3 +5,6 @@ asset_mapper:
         - assets/
     metadata_dir: '%kernel.project_dir%/var/assets'
     minimum_release_age: 604800
+    # No es-module-shims from ga.jspm.io: every current browser supports import maps,
+    # and the pages should not load anything from other servers.
+    importmap_polyfill: false
